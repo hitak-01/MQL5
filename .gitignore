@@ -1,3 +1,6 @@
 # Ignore the virtual environment directory
 .venv/
 catalog/
+
+# Ignore Python cache
+__pycache__/
