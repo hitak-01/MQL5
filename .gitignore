@@ -3,8 +3,7 @@
 *.ex4
 Logs/
 experts.dat
+
 # Only track Nautilus project components
-!Include/Nautilus/
-!Indicators/Nautilus/
-# Ignore other components by default (Optional, depends on user preference)
-# but for now let's just ignore the obvious binaries.
+Include/Nautilus/
+Indicators/Nautilus/
