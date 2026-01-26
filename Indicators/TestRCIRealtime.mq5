@@ -1,0 +1,187 @@
+//+------------------------------------------------------------------+
+//|                                             TestRCIRealtime.mq5 |
+//|                                  Copyright 2026, Antigravity AI  |
+//|                                             https://google.com   |
+//+------------------------------------------------------------------+
+#property copyright "Copyright 2026, Antigravity AI"
+#property link      "https://google.com"
+#property version   "1.00"
+#property indicator_separate_window
+#property indicator_minimum -100
+#property indicator_maximum 100
+#property indicator_buffers 4
+#property indicator_plots   2
+
+//--- plot RCI
+#property indicator_label1  "RCI Realtime"
+#property indicator_type1   DRAW_COLOR_LINE 
+#property indicator_color1  clrAquamarine, clrPink
+#property indicator_style1  STYLE_SOLID
+#property indicator_width1  2
+
+//--- plot Dots
+#property indicator_label2  "RCI Dots"
+#property indicator_type2   DRAW_COLOR_ARROW
+#property indicator_color2  clrOrangeRed, clrDodgerBlue
+#property indicator_style2  STYLE_SOLID
+#property indicator_width2  3
+
+input int PERIOD_VAL = 14;
+
+#include <Nautilus/core.mqh>
+#include <Nautilus/Trader_Backfill.mqh>
+#include <Nautilus/DataClient.mqh>
+#include <Nautilus/Indicators/RCIRealtime.mqh> 
+
+// Global variables
+Trader      *g_trader      = NULL;
+DataClient  *g_data_client = NULL;
+
+double       RCIBuffer[];
+double       ColorBuffer[];
+double       DotBuffer[];
+double       DotColorBuffer[];
+
+// --- RCI Strategy ---
+class RCIRealtimeStrategy : public Actor
+{
+private:
+   CRCIRealtime  *m_rci;
+
+public:
+   RCIRealtimeStrategy(int p) : Actor("RCIRealtime")
+   {
+      m_rci = new CRCIRealtime(p);
+   }
+   
+   ~RCIRealtimeStrategy() { if(CheckPointer(m_rci) == POINTER_DYNAMIC) delete m_rci; }
+   
+   virtual void on_start() override
+   {
+      subscribe_bars(_Symbol, _Period);
+      subscribe_ticks(_Symbol);
+      
+      BarType bt(_Symbol, _Period);
+      register_indicator_for_bars(bt, m_rci);
+      register_indicator_for_quote_ticks(_Symbol, m_rci);
+      
+      request_bars(bt, 200);
+   }
+
+   virtual void on_tick(const MqlTick &tick) override { 
+      _draw_live(); 
+   }
+   virtual void on_bar(const Bar &bar) override { _draw_historical(bar); }
+   virtual void on_historical_data(const Bar &bar) override { _draw_historical(bar); }
+
+private:
+   void _draw_historical(const Bar &bar)
+   {
+      if (m_rci.initialized())
+      {
+         datetime time_sec = (datetime)(bar.ts_event / 1000000000LL);
+         int idx = iBarShift(_Symbol, _Period, time_sec, false);
+         if(idx >= 0 && idx < ArraySize(RCIBuffer))
+         {
+            RCIBuffer[idx] = m_rci.value();
+            ColorBuffer[idx] = m_rci.get_color_index();
+
+            if(m_rci.is_crossover_up())
+            {
+               DotBuffer[idx] = RCIBuffer[idx];
+               DotColorBuffer[idx] = 1; 
+            }
+            else if(m_rci.is_crossover_down())
+            {
+               DotBuffer[idx] = RCIBuffer[idx];
+               DotColorBuffer[idx] = 0; 
+            }
+            else
+            {
+               DotBuffer[idx] = EMPTY_VALUE;
+               DotColorBuffer[idx] = EMPTY_VALUE;
+            }
+         }
+      }
+   }
+   
+   void _draw_live()
+   {
+      if (m_rci.initialized())
+      {
+         RCIBuffer[0] = m_rci.value();
+         ColorBuffer[0] = m_rci.get_color_index();
+         
+         if(m_rci.is_crossover_up())
+         {
+            DotBuffer[0] = RCIBuffer[0];
+            DotColorBuffer[0] = 1;
+         }
+         else if(m_rci.is_crossover_down())
+         {
+            DotBuffer[0] = RCIBuffer[0];
+            DotColorBuffer[0] = 0;
+         }
+         else
+         {
+            DotBuffer[0] = EMPTY_VALUE;
+            DotColorBuffer[0] = EMPTY_VALUE;
+         }
+      }
+   }
+};
+
+RCIRealtimeStrategy *g_actor = NULL;
+
+int OnInit()
+{
+   SetIndexBuffer(0, RCIBuffer, INDICATOR_DATA);
+   SetIndexBuffer(1, ColorBuffer, INDICATOR_COLOR_INDEX);
+   SetIndexBuffer(2, DotBuffer, INDICATOR_DATA);
+   SetIndexBuffer(3, DotColorBuffer, INDICATOR_COLOR_INDEX);
+   
+   ArraySetAsSeries(RCIBuffer, true);
+   ArraySetAsSeries(ColorBuffer, true);
+   ArraySetAsSeries(DotBuffer, true);
+   ArraySetAsSeries(DotColorBuffer, true);
+   
+   PlotIndexSetInteger(1, PLOT_ARROW, 159);
+   
+   IndicatorSetInteger(INDICATOR_LEVELS, 3);
+   IndicatorSetDouble(INDICATOR_LEVELVALUE, 0, 80.0);
+   IndicatorSetDouble(INDICATOR_LEVELVALUE, 1, -80.0);
+   IndicatorSetDouble(INDICATOR_LEVELVALUE, 2, 0.0);
+   
+   g_trader = new Trader();
+   g_data_client = new DataClient(); 
+   
+   g_actor = new RCIRealtimeStrategy(PERIOD_VAL); 
+   g_trader.add_actor(g_actor); 
+   
+   return(INIT_SUCCEEDED);
+}
+
+void OnDeinit(const int reason)
+{
+   if(g_trader != NULL) { delete g_trader; g_trader = NULL; }
+   if(g_data_client != NULL) { delete g_data_client; g_data_client = NULL; }
+   MessageBus::ReleaseInstance();
+}
+
+int OnCalculate(const int rates_total,
+                const int prev_calculated,
+                const datetime &time[],
+                const double &open[],
+                const double &high[],
+                const double &low[],
+                const double &close[],
+                const long &tick_volume[],
+                const long &volume[],
+                const int &spread[])
+{
+   if(g_trader == NULL) return 0;
+   static bool s_started = false;
+   if(!s_started) { g_trader.start(); s_started = true; }
+   g_trader.handle_tick();
+   return(rates_total);
+}
