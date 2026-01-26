@@ -4,6 +4,17 @@
 Logs/
 experts.dat
 
-# Only track Nautilus project components
-Include/Nautilus/
-Indicators/Nautilus/
+# Track Nautilus project components but ignore other MQL5 files
+/*
+!Include/
+!Indicators/
+!Experts/
+
+Include/*
+!Include/Nautilus/
+
+Indicators/*
+!Indicators/Nautilus/
+
+Experts/*
+!.gitignore
