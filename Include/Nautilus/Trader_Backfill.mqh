@@ -131,12 +131,6 @@ public:
             PrintFormat("[Trader] Finished delivery for TF %s, Total: %d bars", EnumToString(md.get_period()), safety_counter);
       }
 
-      // 3. Explicitly drive on_tick for all registered actors
-      for(int i = 0; i < m_actors.Total(); i++)
-      {
-         Actor* actor = (Actor*)m_actors.At(i);
-         if(CheckPointer(actor) != POINTER_INVALID) actor.on_tick(tick);
-      }
    }
 
 

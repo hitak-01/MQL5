@@ -103,8 +103,8 @@ public:
     bar.low = rates.low;
     bar.close = rates.close;
     bar.volume = (double)rates.tick_volume;
-    bar.ts_event = (long)rates.time;
-    bar.ts_init = (long)rates.time;
+    bar.ts_event = (long)rates.time * 1000000000LL;
+    bar.ts_init = (long)rates.time * 1000000000LL;
     return bar;
   }
 };

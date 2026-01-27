@@ -1,12 +1,12 @@
 //+------------------------------------------------------------------+
-//|                                              TestMTFMA.mq5      |
+//|                                              TestMTFMA.mq5       |
 //|                                  Copyright 2026, Antigravity AI  |
 //|                  Multi-Timeframe MA Test for Backfill Validation |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Antigravity AI"
 #property link      "https://google.com"
 #property version   "1.00"
-#property indicator_chart_window
+#property indicator_separate_window
 #property indicator_buffers 3
 #property indicator_plots   3
 
@@ -93,12 +93,22 @@ public:
       register_indicator_for_bars(bt_m5, m_sma_m5);
       register_indicator_for_bars(bt_m15, m_sma_m15);
       
-      // Request initial backfill
-      request_bars(bt_m1, 100);
-      request_bars(bt_m5, 100);
-      request_bars(bt_m15, 100);
+      // Request initial backfill (increased count for stability)
+      request_bars(bt_m1, 200);
+      request_bars(bt_m5, 200);
+      request_bars(bt_m15, 200);
       
       Print("[MTFMA] Started - monitoring M1, M5, M15");
+   }
+
+   virtual void on_tick(const MqlTick &tick) override
+   {
+      // Update Bar[0] with latest preview (Real-time update)
+      if(m_sma_m1.initialized()) BufferMA_M1[0] = m_sma_m1.realtime_value();
+      
+      // Higher TF previews on Bar[0]
+      if(m_sma_m5.initialized()) BufferMA_M5[0] = m_sma_m5.realtime_value();
+      if(m_sma_m15.initialized()) BufferMA_M15[0] = m_sma_m15.realtime_value();
    }
 
    virtual void on_bar(const Bar &bar) override
@@ -112,61 +122,98 @@ public:
    }
 
 private:
+   ENUM_TIMEFRAMES _parse_timeframe(const string &spec)
+   {
+      if(spec == "PERIOD_M1" || spec == "1") return PERIOD_M1;
+      if(spec == "PERIOD_M5" || spec == "5") return PERIOD_M5;
+      if(spec == "PERIOD_M15" || spec == "15") return PERIOD_M15;
+      if(spec == "PERIOD_M30" || spec == "30") return PERIOD_M30;
+      if(spec == "PERIOD_H1" || spec == "16385") return PERIOD_H1;
+      
+      if(StringFind(spec, "M15") >= 0) return PERIOD_M15;
+      if(StringFind(spec, "M5") >= 0) return PERIOD_M5;
+      if(StringFind(spec, "M1") >= 0) return PERIOD_M1;
+      
+      return PERIOD_CURRENT;
+   }
+
    void _process_bar(const Bar &bar, bool historical)
    {
-      string tf = bar.bar_type.spec.spec;
+      string spec = bar.bar_type.spec.spec;
+      ENUM_TIMEFRAMES tf = _parse_timeframe(spec);
       datetime bar_time = (datetime)(bar.ts_event / 1000000000LL);
       
-      if(StringFind(tf, "PERIOD_M1") >= 0 || tf == "1")
+      // Map to chart index based on CURRENT CHART timeframe
+      int chart_idx = iBarShift(_Symbol, _Period, bar_time, false);
+      if(chart_idx < 0) return;
+
+      double val = 0;
+      if(tf == PERIOD_M1)
       {
          m_bar_count_m1++;
-         if(m_sma_m1.initialized())
-         {
-            int idx = iBarShift(_Symbol, PERIOD_M1, bar_time, false);
-            if(idx >= 0 && idx < ArraySize(BufferMA_M1))
-               BufferMA_M1[idx] = m_sma_m1.value();
+         if(m_sma_m1.initialized()) {
+            val = m_sma_m1.value();
+            if(chart_idx < ArraySize(BufferMA_M1)) BufferMA_M1[chart_idx] = val;
          }
-         PrintFormat("[MTFMA] M1 Bar #%d | Time: %s | SMA: %.5f | %s", 
-                     m_bar_count_m1, TimeToString(bar_time), 
-                     m_sma_m1.initialized() ? m_sma_m1.value() : 0.0,
-                     historical ? "HIST" : "LIVE");
       }
-      else if(StringFind(tf, "PERIOD_M5") >= 0 || tf == "5")
+      else if(tf == PERIOD_M5)
       {
          m_bar_count_m5++;
          if(m_sma_m5.initialized())
          {
-            int idx = iBarShift(_Symbol, PERIOD_M5, bar_time, false);
-            if(idx >= 0 && idx < ArraySize(BufferMA_M5))
-               BufferMA_M5[idx] = m_sma_m5.value();
+            val = m_sma_m5.value();
+            if(chart_idx < ArraySize(BufferMA_M5)) {
+               BufferMA_M5[chart_idx] = val;
+               _fill_buffer_gap(BufferMA_M5, chart_idx, tf);
+            }
          }
-         PrintFormat("[MTFMA] M5 Bar #%d | Time: %s | SMA: %.5f | %s", 
-                     m_bar_count_m5, TimeToString(bar_time),
-                     m_sma_m5.initialized() ? m_sma_m5.value() : 0.0,
-                     historical ? "HIST" : "LIVE");
       }
-      else if(StringFind(tf, "PERIOD_M15") >= 0 || tf == "15")
+      else if(tf == PERIOD_M15)
       {
          m_bar_count_m15++;
          if(m_sma_m15.initialized())
          {
-            int idx = iBarShift(_Symbol, PERIOD_M15, bar_time, false);
-            if(idx >= 0 && idx < ArraySize(BufferMA_M15))
-               BufferMA_M15[idx] = m_sma_m15.value();
+            val = m_sma_m15.value();
+            if(chart_idx < ArraySize(BufferMA_M15)) {
+               BufferMA_M15[chart_idx] = val;
+               _fill_buffer_gap(BufferMA_M15, chart_idx, tf);
+            }
          }
-         PrintFormat("[MTFMA] M15 Bar #%d | Time: %s | SMA: %.5f | %s", 
-                     m_bar_count_m15, TimeToString(bar_time),
-                     m_sma_m15.initialized() ? m_sma_m15.value() : 0.0,
+      }
+
+      // Logging for diagnostic
+      if(!historical || (tf == PERIOD_M15 && m_bar_count_m15 < 10) || m_bar_count_m1 % 100 == 0)
+      {
+         PrintFormat("[MTFMA] %s | BarTime:%s | ChartIdx:%d | Val:%.5f | %s", 
+                     EnumToString(tf), TimeToString(bar_time), chart_idx, val,
                      historical ? "HIST" : "LIVE");
+      }
+   }
+
+   /**
+    * Fills the buffer backwards from start_idx to the next bar on the chart 
+    * to avoid gaps in MTF display.
+    */
+   void _fill_buffer_gap(double &buffer[], int start_idx, ENUM_TIMEFRAMES tf)
+   {
+      if(_Period >= tf) return; // Chart is higher TF than indicator, no gap filler needed
+      
+      int bars_to_fill = (int)(PeriodSeconds(tf) / PeriodSeconds(_Period));
+      for(int i = 1; i < bars_to_fill; i++)
+      {
+         int fill_idx = start_idx - i;
+         if(fill_idx >= 0 && fill_idx < ArraySize(buffer))
+         {
+            // Only fill if it's currently EMPTY_VALUE to avoid overwriting existing data
+            if(buffer[fill_idx] == EMPTY_VALUE || buffer[fill_idx] == 0)
+               buffer[fill_idx] = buffer[start_idx];
+         }
       }
    }
 };
 
 MTFMAActor *g_actor = NULL;
 
-//+------------------------------------------------------------------+
-//| Custom indicator initialization function                          |
-//+------------------------------------------------------------------+
 int OnInit()
 {
    SetIndexBuffer(0, BufferMA_M1, INDICATOR_DATA);
@@ -181,36 +228,25 @@ int OnInit()
    ArrayInitialize(BufferMA_M5, EMPTY_VALUE);
    ArrayInitialize(BufferMA_M15, EMPTY_VALUE);
    
-   // Create Trader with MTF support
    g_trader = new Trader();
    g_trader.add_bar_type(PERIOD_M1);
    g_trader.add_bar_type(PERIOD_M5);
    g_trader.add_bar_type(PERIOD_M15);
    
    g_data_client = new DataClient();
-   
    g_actor = new MTFMAActor(MA_PERIOD);
    g_trader.add_actor(g_actor);
-   
-   Print("[MTFMA] Indicator initialized");
    
    return(INIT_SUCCEEDED);
 }
 
-//+------------------------------------------------------------------+
-//| Custom indicator deinitialization function                        |
-//+------------------------------------------------------------------+
 void OnDeinit(const int reason)
 {
    if(g_trader != NULL) { delete g_trader; g_trader = NULL; }
    if(g_data_client != NULL) { delete g_data_client; g_data_client = NULL; }
    MessageBus::ReleaseInstance();
-   Print("[MTFMA] Indicator deinitialized");
 }
 
-//+------------------------------------------------------------------+
-//| Custom indicator iteration function                               |
-//+------------------------------------------------------------------+
 int OnCalculate(const int rates_total,
                 const int prev_calculated,
                 const datetime &time[],
@@ -223,15 +259,8 @@ int OnCalculate(const int rates_total,
                 const int &spread[])
 {
    if(g_trader == NULL) return 0;
-   
    static bool s_started = false;
-   if(!s_started) 
-   { 
-      g_trader.start(); 
-      s_started = true; 
-   }
-   
+   if(!s_started) { g_trader.start(); s_started = true; }
    g_trader.handle_tick();
-   
    return(rates_total);
 }

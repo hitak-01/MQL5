@@ -200,6 +200,7 @@ public:
             tick.bid = msg.value; // Simple protocol: value carries price
             tick.time = msg.timestamp;
             handle_quote_tick(tick);
+            on_tick(tick); // Call generic on_tick for user code
          }
          // 3. Handle Trades (Nautilus Parity - Real-time indicator updates)
          else if(StringFind(msg.topic, "data.trades.") == 0)
@@ -208,6 +209,7 @@ public:
             tick.last = msg.value;
             tick.time = msg.timestamp;
             handle_trade_tick(tick);
+            on_tick(tick); // Call generic on_tick for user code
          }
    }
 
