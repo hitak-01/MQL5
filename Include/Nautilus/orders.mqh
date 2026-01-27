@@ -75,13 +75,42 @@ public:
       
       if(order.order_type == ORDER_TYPE_MARKET) {
          return _open_market(order);
+      } else if(order.order_type == ORDER_TYPE_LIMIT) {
+         return _submit_limit(order);
       } else {
-         // Limit/Stop not implemented yet
+         PrintFormat("Order Type %d not implemented", order.order_type);
          return false;
       }
    }
 
 private:
+   bool _submit_limit(Order *order) {
+      if(order.price <= 0) {
+         PrintFormat("Limit Order Error: Invalid price %.5f", order.price);
+         return false;
+      }
+      
+      m_request.action = TRADE_ACTION_PENDING;
+      m_request.type = (order.side == ORDER_SIDE_BUY) ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_SELL_LIMIT;
+      m_request.price = order.price;
+      m_request.volume = order.quantity;
+      m_request.type_filling = _get_filling_mode(order.symbol);
+      m_request.type_time = ORDER_TIME_GTC;
+      
+      if(OrderSend(m_request, m_result)) {
+         if(m_result.retcode == TRADE_RETCODE_DONE || m_result.retcode == TRADE_RETCODE_PLACED) {
+            order.ticket = m_result.order;
+            PrintFormat("Limit Order Placed: #%I64u %s %s %.2f @ %.5f", 
+               m_result.order, EnumToString(order.side), order.symbol, m_result.volume, m_result.price);
+            return true;
+         } else {
+            PrintFormat("Limit Order Error: %s RetCode=%d", order.symbol, m_result.retcode);
+         }
+      } else {
+         PrintFormat("OrderSend Failed (Limit): %d", GetLastError());
+      }
+      return false;
+   }
    bool _open_market(Order *order) {
       if(order.side == ORDER_SIDE_BUY) {
          m_request.action = TRADE_ACTION_DEAL;

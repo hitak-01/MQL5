@@ -114,6 +114,27 @@ public:
   }
 
   /**
+   * Convenience Limit Orders (Nautilus parity)
+   */
+  virtual void limit_buy(double quantity, double price) {
+    PrintFormat("!!! CStrategy::limit_buy(%.2f, %.5f) CALLED !!!", quantity, price);
+    if (m_trade.BuyLimit(quantity, price, m_symbol)) {
+       PrintFormat("[Strategy] %s Limit BUY Submitted: %.2f at %.5f (Result: %d)", m_symbol, quantity, price, m_trade.ResultRetcode());
+    } else {
+       PrintFormat("[Strategy] %s Limit BUY FAILED: %d (Price: %.5f)", m_symbol, m_trade.ResultRetcode(), price);
+    }
+  }
+
+  virtual void limit_sell(double quantity, double price) {
+    PrintFormat("!!! CStrategy::limit_sell(%.2f, %.5f) CALLED !!!", quantity, price);
+    if (m_trade.SellLimit(quantity, price, m_symbol)) {
+       PrintFormat("[Strategy] %s Limit SELL Submitted: %.2f at %.5f (Result: %d)", m_symbol, quantity, price, m_trade.ResultRetcode());
+    } else {
+       PrintFormat("[Strategy] %s Limit SELL FAILED: %d (Price: %.5f)", m_symbol, m_trade.ResultRetcode(), price);
+    }
+  }
+
+  /**
    * Hooks (Nautilus Parity).
    */
   virtual void on_order_filled(const Order *order) {}
