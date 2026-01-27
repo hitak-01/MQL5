@@ -5,8 +5,8 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Antigravity AI"
 #property link      "https://google.com"
-#property version   "1.00"
-#property indicator_separate_window
+#property version   "1.01"
+#property indicator_chart_window
 #property indicator_buffers 3
 #property indicator_plots   3
 
@@ -53,10 +53,6 @@ private:
    CSMARealtime *m_sma_m1;
    CSMARealtime *m_sma_m5;
    CSMARealtime *m_sma_m15;
-   
-   int m_bar_count_m1;
-   int m_bar_count_m5;
-   int m_bar_count_m15;
 
 public:
    MTFMAActor(int period) : Actor("MTF_MA")
@@ -64,10 +60,6 @@ public:
       m_sma_m1  = new CSMARealtime(period);
       m_sma_m5  = new CSMARealtime(period);
       m_sma_m15 = new CSMARealtime(period);
-      
-      m_bar_count_m1 = 0;
-      m_bar_count_m5 = 0;
-      m_bar_count_m15 = 0;
    }
    
    ~MTFMAActor()
@@ -79,12 +71,10 @@ public:
    
    virtual void on_start() override
    {
-      // Subscribe to multiple timeframes
       subscribe_bars(_Symbol, PERIOD_M1);
       subscribe_bars(_Symbol, PERIOD_M5);
       subscribe_bars(_Symbol, PERIOD_M15);
       
-      // Register indicators for each timeframe
       BarType bt_m1(_Symbol, PERIOD_M1);
       BarType bt_m5(_Symbol, PERIOD_M5);
       BarType bt_m15(_Symbol, PERIOD_M15);
@@ -93,121 +83,99 @@ public:
       register_indicator_for_bars(bt_m5, m_sma_m5);
       register_indicator_for_bars(bt_m15, m_sma_m15);
       
-      // Request initial backfill (increased count for stability)
+      // Request backfill
       request_bars(bt_m1, 200);
       request_bars(bt_m5, 200);
       request_bars(bt_m15, 200);
       
-      Print("[MTFMA] Started - monitoring M1, M5, M15");
+      Print("[MTFMA] Started");
    }
 
    virtual void on_tick(const MqlTick &tick) override
    {
-      // Update Bar[0] with latest preview (Real-time update)
+      // Update the current bar (preview)
       if(m_sma_m1.initialized()) BufferMA_M1[0] = m_sma_m1.realtime_value();
       
-      // Higher TF previews on Bar[0]
-      if(m_sma_m5.initialized()) BufferMA_M5[0] = m_sma_m5.realtime_value();
-      if(m_sma_m15.initialized()) BufferMA_M15[0] = m_sma_m15.realtime_value();
+      if(m_sma_m5.initialized()) {
+         double rv = m_sma_m5.realtime_value();
+         _fill_realtime_window(BufferMA_M5, rv, PERIOD_M5);
+      }
+      
+      if(m_sma_m15.initialized()) {
+         double rv = m_sma_m15.realtime_value();
+         _fill_realtime_window(BufferMA_M15, rv, PERIOD_M15);
+      }
    }
 
-   virtual void on_bar(const Bar &bar) override
-   {
-      _process_bar(bar, false);
-   }
-   
-   virtual void on_historical_data(const Bar &bar) override
-   {
-      _process_bar(bar, true);
-   }
+   virtual void on_bar(const Bar &bar) override { _process_bar(bar, false); }
+   virtual void on_historical_data(const Bar &bar) override { _process_bar(bar, true); }
 
 private:
-   ENUM_TIMEFRAMES _parse_timeframe(const string &spec)
-   {
-      if(spec == "PERIOD_M1" || spec == "1") return PERIOD_M1;
-      if(spec == "PERIOD_M5" || spec == "5") return PERIOD_M5;
-      if(spec == "PERIOD_M15" || spec == "15") return PERIOD_M15;
-      if(spec == "PERIOD_M30" || spec == "30") return PERIOD_M30;
-      if(spec == "PERIOD_H1" || spec == "16385") return PERIOD_H1;
-      
-      if(StringFind(spec, "M15") >= 0) return PERIOD_M15;
-      if(StringFind(spec, "M5") >= 0) return PERIOD_M5;
-      if(StringFind(spec, "M1") >= 0) return PERIOD_M1;
-      
-      return PERIOD_CURRENT;
-   }
-
    void _process_bar(const Bar &bar, bool historical)
    {
-      string spec = bar.bar_type.spec.spec;
-      ENUM_TIMEFRAMES tf = _parse_timeframe(spec);
+      ENUM_TIMEFRAMES tf = _get_bar_tf(bar);
       datetime bar_time = (datetime)(bar.ts_event / 1000000000LL);
-      
-      // Map to chart index based on CURRENT CHART timeframe
       int chart_idx = iBarShift(_Symbol, _Period, bar_time, false);
       if(chart_idx < 0) return;
 
-      double val = 0;
-      if(tf == PERIOD_M1)
-      {
-         m_bar_count_m1++;
-         if(m_sma_m1.initialized()) {
-            val = m_sma_m1.value();
-            if(chart_idx < ArraySize(BufferMA_M1)) BufferMA_M1[chart_idx] = val;
+      if(tf == PERIOD_M1) {
+         if(m_sma_m1.initialized()) BufferMA_M1[chart_idx] = m_sma_m1.value();
+      }
+      else if(tf == PERIOD_M5) {
+         if(m_sma_m5.initialized()) {
+            double val = m_sma_m5.value();
+            _fill_confirmed_window(BufferMA_M5, val, chart_idx, PERIOD_M5);
          }
       }
-      else if(tf == PERIOD_M5)
-      {
-         m_bar_count_m5++;
-         if(m_sma_m5.initialized())
-         {
-            val = m_sma_m5.value();
-            if(chart_idx < ArraySize(BufferMA_M5)) {
-               BufferMA_M5[chart_idx] = val;
-               _fill_buffer_gap(BufferMA_M5, chart_idx, tf);
-            }
+      else if(tf == PERIOD_M15) {
+         if(m_sma_m15.initialized()) {
+            double val = m_sma_m15.value();
+            _fill_confirmed_window(BufferMA_M15, val, chart_idx, PERIOD_M15);
          }
       }
-      else if(tf == PERIOD_M15)
-      {
-         m_bar_count_m15++;
-         if(m_sma_m15.initialized())
-         {
-            val = m_sma_m15.value();
-            if(chart_idx < ArraySize(BufferMA_M15)) {
-               BufferMA_M15[chart_idx] = val;
-               _fill_buffer_gap(BufferMA_M15, chart_idx, tf);
-            }
-         }
-      }
+   }
 
-      // Logging for diagnostic
-      if(!historical || (tf == PERIOD_M15 && m_bar_count_m15 < 10) || m_bar_count_m1 % 100 == 0)
-      {
-         PrintFormat("[MTFMA] %s | BarTime:%s | ChartIdx:%d | Val:%.5f | %s", 
-                     EnumToString(tf), TimeToString(bar_time), chart_idx, val,
-                     historical ? "HIST" : "LIVE");
+   ENUM_TIMEFRAMES _get_bar_tf(const Bar &bar) {
+      int tf_val = bar.bar_type.timeframe;
+      return (ENUM_TIMEFRAMES)tf_val;
+   }
+
+   /**
+    * Fills confirmed bars for MTF.
+    * For a 15m bar at chart_idx (e.g. index 15 on M1 chart), 
+    * it fills index 15, 14, 13... up to 0 or the next bar.
+    */
+   void _fill_confirmed_window(double &buffer[], double val, int start_idx, ENUM_TIMEFRAMES tf) {
+      if(_Period >= tf) {
+         if(start_idx < ArraySize(buffer)) buffer[start_idx] = val;
+         return;
+      }
+      
+      int bars_in_tf = (int)(PeriodSeconds(tf) / PeriodSeconds(_Period));
+      for(int i = 0; i < bars_in_tf; i++) {
+         int idx = start_idx - i;
+         if(idx >= 1 && idx < ArraySize(buffer)) {
+            buffer[idx] = val;
+         }
       }
    }
 
    /**
-    * Fills the buffer backwards from start_idx to the next bar on the chart 
-    * to avoid gaps in MTF display.
+    * Fills current incomplete higher TF bar on chart.
     */
-   void _fill_buffer_gap(double &buffer[], int start_idx, ENUM_TIMEFRAMES tf)
-   {
-      if(_Period >= tf) return; // Chart is higher TF than indicator, no gap filler needed
+   void _fill_realtime_window(double &buffer[], double val, ENUM_TIMEFRAMES tf) {
+      if(_Period >= tf) {
+         buffer[0] = val;
+         return;
+      }
       
-      int bars_to_fill = (int)(PeriodSeconds(tf) / PeriodSeconds(_Period));
-      for(int i = 1; i < bars_to_fill; i++)
-      {
-         int fill_idx = start_idx - i;
-         if(fill_idx >= 0 && fill_idx < ArraySize(buffer))
-         {
-            // Only fill if it's currently EMPTY_VALUE to avoid overwriting existing data
-            if(buffer[fill_idx] == EMPTY_VALUE || buffer[fill_idx] == 0)
-               buffer[fill_idx] = buffer[start_idx];
-         }
+      // Calculate how many M1 bars into the current 5m/15m bar we are
+      datetime now = TimeCurrent();
+      datetime bar_start = (datetime)((long)now / PeriodSeconds(tf) * PeriodSeconds(tf));
+      int bars_since_start = (int)((now - bar_start) / PeriodSeconds(_Period)) + 1;
+      
+      for(int i = 0; i < bars_since_start && i < ArraySize(buffer); i++) {
+         buffer[i] = val;
       }
    }
 };
@@ -224,9 +192,14 @@ int OnInit()
    ArraySetAsSeries(BufferMA_M5, true);
    ArraySetAsSeries(BufferMA_M15, true);
    
-   ArrayInitialize(BufferMA_M1, EMPTY_VALUE);
-   ArrayInitialize(BufferMA_M5, EMPTY_VALUE);
-   ArrayInitialize(BufferMA_M15, EMPTY_VALUE);
+   // Crucial: Use 0.0 as empty value for drawing control
+   PlotIndexSetDouble(0, PLOT_EMPTY_VALUE, 0.0);
+   PlotIndexSetDouble(1, PLOT_EMPTY_VALUE, 0.0);
+   PlotIndexSetDouble(2, PLOT_EMPTY_VALUE, 0.0);
+   
+   ArrayInitialize(BufferMA_M1, 0.0);
+   ArrayInitialize(BufferMA_M5, 0.0);
+   ArrayInitialize(BufferMA_M15, 0.0);
    
    g_trader = new Trader();
    g_trader.add_bar_type(PERIOD_M1);

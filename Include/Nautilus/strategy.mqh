@@ -7,6 +7,7 @@
 #property strict
 
 #include "actor.mqh"
+#include "orders.mqh"
 #include <Trade\Trade.mqh>
 
 /**
@@ -34,7 +35,7 @@ protected:
 
 public:
   /**
-   * Constructor.
+   * Constructor (Config-based).
    */
   CStrategy(const CStrategyConfig *config)
       : CActor(CheckPointer(config) != POINTER_INVALID ? config.strategy_id
@@ -47,13 +48,30 @@ public:
   }
 
   /**
+   * Constructor (Manual).
+   */
+  CStrategy(string strategy_id, ENUM_TIMEFRAMES timeframe = PERIOD_CURRENT)
+      : CActor(strategy_id, timeframe) {
+    m_symbol = _Symbol;
+    m_magic = 123456;
+    m_trade.SetExpertMagicNumber(m_magic);
+  }
+
+  /**
    * Nautilus-like order submission.
    */
   virtual void submit_order(double quantity, bool is_buy, double price = 0.0) {
+    PrintFormat("[Strategy] %s Attempting %s %.2f (Price: %.5f)", m_symbol, (is_buy ? "BUY" : "SELL"), quantity, price);
+    
     double execution_price = price;
     if (execution_price <= 0) {
       execution_price = is_buy ? SymbolInfoDouble(m_symbol, SYMBOL_ASK)
                                : SymbolInfoDouble(m_symbol, SYMBOL_BID);
+    }
+
+    if (execution_price <= 0) {
+       PrintFormat("[Strategy] %s ERROR: Invalid execution price %.5f", m_symbol, execution_price);
+       return;
     }
 
     bool res = false;
@@ -64,8 +82,8 @@ public:
     }
 
     if (res) {
-      PrintFormat("[Strategy] %s Order Submitted: %s %.2f at %.5f", m_symbol,
-                  (is_buy ? "BUY" : "SELL"), quantity, m_trade.ResultPrice());
+      PrintFormat("[Strategy] %s Order Submitted: %s %.2f at %.5f (Result: %d)", m_symbol,
+                  (is_buy ? "BUY" : "SELL"), quantity, m_trade.ResultPrice(), m_trade.ResultRetcode());
     } else {
       PrintFormat("[Strategy] %s Order FAILED: %d (Price: %.5f)", m_symbol,
                   m_trade.ResultRetcode(), execution_price);
@@ -83,6 +101,25 @@ public:
     return 0.0;
   }
 
+  /**
+   * Convenience buy/sell (Nautilus Parity).
+   */
+  virtual void buy(double quantity) { 
+    PrintFormat("!!! CStrategy::buy(%.2f) CALLED !!!", quantity);
+    submit_order(quantity, true); 
+  }
+  virtual void sell(double quantity) { 
+    PrintFormat("!!! CStrategy::sell(%.2f) CALLED !!!", quantity);
+    submit_order(quantity, false); 
+  }
+
+  /**
+   * Hooks (Nautilus Parity).
+   */
+  virtual void on_order_filled(const Order *order) {}
+
   // Base class provides virtual on_bar(const Bar &bar)
 };
+
+#define Strategy CStrategy
 //+------------------------------------------------------------------+
