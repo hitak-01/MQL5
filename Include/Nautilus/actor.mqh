@@ -138,6 +138,19 @@ public:
       MessageBus::GetInstance().subscribe(topic, GetPointer(this)); 
    }
 
+   void subscribe_ticks(string symbol) 
+   { 
+      string topic = "data.ticks." + symbol;
+      MessageBus::GetInstance().subscribe(topic, GetPointer(this)); 
+   }
+
+   void register_indicator_for_quote_ticks(string symbol, CIndicator *ind) 
+   { 
+      // For now, register in first bucket (simplified)
+      BarType bt(symbol, m_timeframe);
+      register_indicator_for_bars(bt, ind);
+   }
+
    void request_bars(const BarType &bt, int limit)
    {
       BarRequest req;

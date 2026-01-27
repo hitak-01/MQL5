@@ -89,7 +89,7 @@ public:
       for(int i = 0; i < m_market_datas.Total(); i++)
       {
          CMarketDataBackfill* md = (CMarketDataBackfill*)m_market_datas.At(i);
-         md.SetSimulationOffset(offset_seconds);
+         md.set_simulation_offset(offset_seconds);
       }
    }
 
@@ -118,7 +118,7 @@ public:
          while((finalized_bar = md.update(tick)) != NULL && safety_counter < 1000)
          {
             string topic = StringFormat("data.bars.%s.%s", m_symbol, EnumToString(md.get_period()));
-            bool is_hist = md.is_last_bar_historical();
+            bool is_hist = md.is_historical();
             MessageBus::GetInstance().publish(topic, new CBar(*finalized_bar), 0, "Trader", is_hist);
             safety_counter++;
             
