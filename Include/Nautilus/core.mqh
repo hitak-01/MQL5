@@ -132,6 +132,13 @@ public:
  * in future)
  */
 
+class CTick : public CObject {
+public:
+  MqlTick data;
+  CTick() {}
+  CTick(const MqlTick &t) : data(t) {}
+};
+
 /**
  * Base class for all indicators.
  */
@@ -142,8 +149,7 @@ public:
 
   virtual void reset() = 0;
   virtual void handle_bar(const Bar &bar) = 0;
-  virtual void handle_quote_tick(const MqlTick &tick) = 0;
-  virtual void handle_trade_tick(const MqlTick &tick) = 0;
+  virtual void handle_tick(const MqlTick &tick) = 0;
 
   virtual bool has_inputs() const = 0;
   virtual bool initialized() const = 0;

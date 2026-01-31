@@ -193,23 +193,15 @@ public:
             else
                PrintFormat("[Actor] CRITICAL: Invalid CBar pointer in on_message. Topic: %s", msg.topic);
          }
-         // 2. Handle Quotes (Nautilus Parity - Real-time indicator updates)
-         else if(StringFind(msg.topic, "data.quotes.") == 0)
+         // 2. Handle Ticks (Nautilus Parity - Wrapped MqlTick)
+         else if(StringFind(msg.topic, "data.ticks.") == 0)
          {
-            MqlTick tick;
-            tick.bid = msg.value; // Simple protocol: value carries price
-            tick.time = msg.timestamp;
-            handle_quote_tick(tick);
-            on_tick(tick); // Call generic on_tick for user code
-         }
-         // 3. Handle Trades (Nautilus Parity - Real-time indicator updates)
-         else if(StringFind(msg.topic, "data.trades.") == 0)
-         {
-            MqlTick tick;
-            tick.last = msg.value;
-            tick.time = msg.timestamp;
-            handle_trade_tick(tick);
-            on_tick(tick); // Call generic on_tick for user code
+            CTick *t = (CTick*)msg.data;
+            if(CheckPointer(t) != POINTER_INVALID)
+            {
+               handle_tick(t.data);
+               on_tick(t.data);
+            }
          }
    }
 
@@ -239,39 +231,22 @@ public:
    }
 
    /**
-    * Internal: Dispatcher for quote data.
+    * Internal: Dispatcher for tick data.
     * Automatically updates all registered indicators.
     */
-   void handle_quote_tick(const MqlTick &tick)
+   void handle_tick(const MqlTick &tick)
    {
       for(int i=0; i<m_indicator_buckets.Total(); i++)
       {
          CIndicatorBucket *bucket = (CIndicatorBucket*)m_indicator_buckets.At(i);
-         _handle_indicators_for_quote(bucket.m_indicators, tick);
+         _handle_indicators_for_tick(bucket.m_indicators, tick);
       }
-      on_quote_tick(tick);
-   }
-
-   /**
-    * Internal: Dispatcher for trade data.
-    * Automatically updates all registered indicators.
-    */
-   void handle_trade_tick(const MqlTick &tick)
-   {
-      for(int i=0; i<m_indicator_buckets.Total(); i++)
-      {
-         CIndicatorBucket *bucket = (CIndicatorBucket*)m_indicator_buckets.At(i);
-         _handle_indicators_for_trade(bucket.m_indicators, tick);
-      }
-      on_trade_tick(tick);
    }
 
    // --- User Application Hooks (Override these) ---
    virtual void on_tick(const MqlTick &tick) {}
    virtual void on_bar(const Bar &bar) {}
    virtual void on_historical_data(const Bar &bar) {}
-   virtual void on_quote_tick(const MqlTick &tick) {}
-   virtual void on_trade_tick(const MqlTick &tick) {}
 
 
    // --- Registry ---
@@ -300,8 +275,7 @@ protected:
    }
 
    void _handle_indicators_for_bar(CIndicator* &list[], const Bar &bar) { for(int i=0; i<ArraySize(list); i++) if(CheckPointer(list[i])!=POINTER_INVALID) list[i].handle_bar(bar); }
-   void _handle_indicators_for_quote(CIndicator* &list[], const MqlTick &tick) { for(int i=0; i<ArraySize(list); i++) if(CheckPointer(list[i])!=POINTER_INVALID) list[i].handle_quote_tick(tick); }
-   void _handle_indicators_for_trade(CIndicator* &list[], const MqlTick &tick) { for(int i=0; i<ArraySize(list); i++) if(CheckPointer(list[i])!=POINTER_INVALID) list[i].handle_trade_tick(tick); }
+   void _handle_indicators_for_tick(CIndicator* &list[], const MqlTick &tick) { for(int i=0; i<ArraySize(list); i++) if(CheckPointer(list[i])!=POINTER_INVALID) list[i].handle_tick(tick); }
 };
 
 #define CActor Actor

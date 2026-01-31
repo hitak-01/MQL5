@@ -86,12 +86,9 @@ public:
       m_realtime_value = m_confirmed_value;
    }
 
-   /**
-    * Handle quote tick - updates REALTIME preview only (does not affect confirmed value)
-    */
-   virtual void handle_quote_tick(const MqlTick &tick) override
+   virtual void handle_tick(const MqlTick &tick) override
    {
-      double price = (tick.bid > 0 && tick.ask > 0) ? (tick.bid + tick.ask) / 2.0 : tick.bid;
+      double price = (tick.last > 0) ? tick.last : ((tick.bid > 0 && tick.ask > 0) ? (tick.bid + tick.ask) / 2.0 : tick.bid);
       if(price <= 0) return;
       
       m_has_inputs = true;
@@ -107,21 +104,6 @@ public:
          double temp_sum = m_sum - m_window[m_idx] + price;
          m_realtime_value = temp_sum / m_period;
       }
-   }
-
-   /**
-    * Handle trade tick - same as quote tick but uses last price
-    */
-   virtual void handle_trade_tick(const MqlTick &tick) override
-   {
-      if(tick.last <= 0) return;
-      
-      m_has_inputs = true;
-      
-      if(m_count < m_period)
-         m_realtime_value = (m_sum + tick.last) / (m_count + 1);
-      else
-         m_realtime_value = (m_sum - m_window[m_idx] + tick.last) / m_period;
    }
 
    // --- Accessors ---

@@ -102,11 +102,8 @@ public:
       MqlTick tick;
       if(!SymbolInfoTick(m_symbol, tick)) return;
 
-      // 1. Publish Ticks/Quotes to MessageBus (Distributed Push)
-      if(tick.last > 0)
-         MessageBus::GetInstance().publish("data.trades." + m_symbol, NULL, tick.last, "Trader");
-      
-      MessageBus::GetInstance().publish("data.quotes." + m_symbol, NULL, tick.bid, "Trader");
+      // 1. Publish Unified Ticks to MessageBus (Wrapped in CObject)
+      MessageBus::GetInstance().publish("data.ticks." + m_symbol, new CTick(tick), 0, "Trader");
 
       // 2. Update all Market Data aggregators (MTF)
       for(int i = 0; i < m_market_datas.Total(); i++)

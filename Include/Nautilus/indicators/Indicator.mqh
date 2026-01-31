@@ -22,8 +22,7 @@ public:
     * Handlers.
     */
    virtual void      handle_bar(const Bar &bar) {}
-   virtual void      handle_quote_tick(const MqlTick &tick) {}
-   virtual void      handle_trade_tick(const MqlTick &tick) {}
+    virtual void      handle_tick(const MqlTick &tick) {}
 
    /**
     * Common Properties.

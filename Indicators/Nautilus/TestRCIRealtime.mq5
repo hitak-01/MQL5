@@ -9,11 +9,11 @@
 #property indicator_separate_window
 #property indicator_minimum -100
 #property indicator_maximum 100
-#property indicator_buffers 4
-#property indicator_plots   2
+#property indicator_buffers 5
+#property indicator_plots   3
 
-//--- plot RCI
-#property indicator_label1  "RCI Realtime"
+//--- plot RCI (Confirmed)
+#property indicator_label1  "RCI Confirmed"
 #property indicator_type1   DRAW_COLOR_LINE 
 #property indicator_color1  clrAquamarine, clrPink
 #property indicator_style1  STYLE_SOLID
@@ -25,6 +25,13 @@
 #property indicator_color2  clrOrangeRed, clrDodgerBlue
 #property indicator_style2  STYLE_SOLID
 #property indicator_width2  3
+
+//--- plot RCI (Realtime Live)
+#property indicator_label3  "RCI Live"
+#property indicator_type3   DRAW_LINE 
+#property indicator_color3  clrYellow
+#property indicator_style3  STYLE_DOT
+#property indicator_width3  1
 
 input int PERIOD_VAL = 14;
 
@@ -41,6 +48,7 @@ double       RCIBuffer[];
 double       ColorBuffer[];
 double       DotBuffer[];
 double       DotColorBuffer[];
+double       LiveBuffer[];
 
 // --- RCI Strategy ---
 class RCIRealtimeStrategy : public Actor
@@ -63,7 +71,6 @@ public:
       
       BarType bt(_Symbol, _Period);
       register_indicator_for_bars(bt, m_rci);
-      register_indicator_for_quote_ticks(_Symbol, m_rci);
       
       request_bars(bt, 200);
    }
@@ -83,8 +90,9 @@ private:
          int idx = iBarShift(_Symbol, _Period, time_sec, false);
          if(idx >= 0 && idx < ArraySize(RCIBuffer))
          {
-            RCIBuffer[idx] = m_rci.value();
+            RCIBuffer[idx] = m_rci.confirmed_value();
             ColorBuffer[idx] = m_rci.get_color_index();
+            LiveBuffer[idx] = EMPTY_VALUE; // Clear live preview for confirmed bars
 
             if(m_rci.is_crossover_up())
             {
@@ -109,17 +117,22 @@ private:
    {
       if (m_rci.initialized())
       {
-         RCIBuffer[0] = m_rci.value();
-         ColorBuffer[0] = m_rci.get_color_index();
+         // Update Live Preview Buffer
+         LiveBuffer[0] = m_rci.value();
+         LiveBuffer[1] = RCIBuffer[1]; // Connect to last confirmed bar
+         
+         // Clear confirmed buffer at index 0 to avoid overlap
+         RCIBuffer[0] = EMPTY_VALUE;
+         ColorBuffer[0] = EMPTY_VALUE;
          
          if(m_rci.is_crossover_up())
          {
-            DotBuffer[0] = RCIBuffer[0];
+            DotBuffer[0] = LiveBuffer[0];
             DotColorBuffer[0] = 1;
          }
          else if(m_rci.is_crossover_down())
          {
-            DotBuffer[0] = RCIBuffer[0];
+            DotBuffer[0] = LiveBuffer[0];
             DotColorBuffer[0] = 0;
          }
          else
@@ -139,11 +152,13 @@ int OnInit()
    SetIndexBuffer(1, ColorBuffer, INDICATOR_COLOR_INDEX);
    SetIndexBuffer(2, DotBuffer, INDICATOR_DATA);
    SetIndexBuffer(3, DotColorBuffer, INDICATOR_COLOR_INDEX);
+   SetIndexBuffer(4, LiveBuffer, INDICATOR_DATA);
    
    ArraySetAsSeries(RCIBuffer, true);
    ArraySetAsSeries(ColorBuffer, true);
    ArraySetAsSeries(DotBuffer, true);
    ArraySetAsSeries(DotColorBuffer, true);
+   ArraySetAsSeries(LiveBuffer, true);
    
    PlotIndexSetInteger(1, PLOT_ARROW, 159);
    

@@ -43,7 +43,7 @@ public:
     MqlRates rates[];
     ArraySetAsSeries(rates, false);
 
-    int copied = CopyRates(symbol, tf, 0, count, rates);
+    int copied = CopyRates(symbol, tf, 1, count, rates);
     if (copied <= 0) return;
 
     publish_rates_as_bars(symbol, tf, rates, copied);

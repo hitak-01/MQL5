@@ -82,27 +82,22 @@ public:
       }
    }
 
-   virtual void handle_quote_tick(const MqlTick &tick) override {
-      double p = (tick.bid > 0 && tick.ask > 0) ? (tick.bid + tick.ask) / 2.0 : tick.bid;
-      if (!m_initialized || p <= 0) return; 
-      double temp[]; ArrayResize(temp, m_period);
+   virtual void handle_tick(const MqlTick &tick) override {
+      double p = (tick.last > 0) ? tick.last : ((tick.bid > 0 && tick.ask > 0) ? (tick.bid + tick.ask) / 2.0 : tick.bid);
+      if (!m_initialized || p <= 0) return;
+      
+      // Calculate realtime RCI using current price + historical window
+      double temp[]; 
+      ArrayResize(temp, m_period);
       temp[0] = p;
-      for (int i = 1; i < m_period; i++) temp[i] = m_window[(m_idx - i + m_period) % m_period];
+      for (int i = 1; i < m_period; i++) {
+         temp[i] = m_window[(m_idx - i + m_period) % m_period];
+      }
+      
       m_value = calculate_rci(temp);
       m_prev_value = m_confirmed_rci;
       m_has_inputs = true;
       PrintFormat("RCIRealtime: handle_tick Value=%.2f (price=%.5f)", m_value, p);
-   }
-
-   virtual void handle_trade_tick(const MqlTick &tick) override {
-      if (tick.last > 0 && m_initialized) {
-         double temp[]; ArrayResize(temp, m_period);
-         temp[0] = tick.last;
-         for (int i = 1; i < m_period; i++) temp[i] = m_window[(m_idx - i + m_period) % m_period];
-         m_value = calculate_rci(temp);
-         m_prev_value = m_confirmed_rci;
-         m_has_inputs = true;
-      }
    }
 
    int get_color_index() const { return (m_value >= m_prev_value) ? 0 : 1; }
@@ -111,5 +106,7 @@ public:
    virtual bool has_inputs() const override { return m_has_inputs; }
    virtual bool initialized() const override { return m_initialized; }
    virtual double value() const override { return m_value; }
+   /** Confirm RCI based on finalized bars only */
+   double confirmed_value() const { return m_confirmed_rci; }
    virtual string name() const override { return "RCI_Realtime"; }
 };
