@@ -21,7 +21,7 @@ private:
    bool              m_has_inputs;
    
    double            m_last_peak_val;
-   int               m_last_peak_offset;
+   datetime          m_last_peak_time;
    bool              m_new_peak_occurred;
 
 public:
@@ -48,7 +48,7 @@ public:
       m_initialized = false;
       m_has_inputs = false;
       m_last_peak_val = EMPTY_VALUE;
-      m_last_peak_offset = -1;
+      m_last_peak_time = 0;
       m_new_peak_occurred = false;
    }
 
@@ -62,19 +62,23 @@ public:
          m_initialized = true;
          double val = m_src.value();
          int dir_val = m_dir.Update(val);
-         if (m_draw.Update(val, dir_val)) {
+         
+         // Use Open Time (ts_init) to represent the bar time
+         datetime bar_time = (datetime)(bar.ts_init / 1000000000LL);
+         
+         if (m_draw.Update(val, dir_val, bar_time)) {
             m_new_peak_occurred = true;
             m_last_peak_val = m_draw.CurrentPeakValue();
-            m_last_peak_offset = m_draw.CurrentPeakOffset();
+            m_last_peak_time = m_draw.CurrentPeakTime();
          }
       }
    }
 
    virtual void handle_tick(const MqlTick &tick) override {}
 
-   bool   new_peak_occurred() const { return m_new_peak_occurred; }
-   double last_peak_value()   const { return m_last_peak_val; }
-   int    last_peak_offset()  const { return m_last_peak_offset; }
+   bool     new_peak_occurred() const { return m_new_peak_occurred; }
+   double   last_peak_value()   const { return m_last_peak_val; }
+   datetime last_peak_time()    const { return m_last_peak_time; }
 
    virtual bool has_inputs() const override { return m_has_inputs; }
    virtual bool initialized() const override { return m_initialized; }

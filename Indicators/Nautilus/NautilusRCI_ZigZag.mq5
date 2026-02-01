@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Antigravity AI"
 #property link      "https://google.com"
-#property version   "1.07"
+#property version   "1.10"
 #property indicator_separate_window
 #property indicator_buffers 2
 #property indicator_plots   2
@@ -17,7 +17,7 @@
 #property indicator_style1  STYLE_SOLID
 #property indicator_width1  2
 
-//--- plot ZigZag
+//--- plot ZigZag (Time-based Logic)
 #property indicator_label2  "ZigZag"
 #property indicator_type2   DRAW_SECTION
 #property indicator_color2  clrRed
@@ -85,17 +85,20 @@ private:
          RciBuffer[idx] = m_logic.value();
       }
       
-      // Consume ZigZag state from indicator
+      // Consume ZigZag state from indicator (Time-based)
       if (m_logic.new_peak_occurred()) {
-         int peak_idx = idx + m_logic.last_peak_offset();
+         datetime peak_time = m_logic.last_peak_time();
+         int peak_idx = iBarShift(_Symbol, _Period, peak_time, false);
+         
          if (peak_idx >= 0 && peak_idx < ArraySize(ZigZagBuffer)) {
             ZigZagBuffer[peak_idx] = m_logic.last_peak_value();
          }
       }
       
-      // Update real-time "tip" to connect the last peak to the current finalized value
+      // Update real-time "tip": Connect the last confirmed point (ZigZag tip) to current RCI
       if (ArraySize(ZigZagBuffer) > 1 && RciBuffer[1] != EMPTY_VALUE) {
          ZigZagBuffer[0] = EMPTY_VALUE;
+         // If no existing peak at index 1, draw the developing line to RCI[1]
          if (ZigZagBuffer[1] == EMPTY_VALUE) {
             ZigZagBuffer[1] = RciBuffer[1];
          }
