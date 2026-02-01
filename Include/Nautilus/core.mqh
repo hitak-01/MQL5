@@ -142,7 +142,10 @@ public:
 /**
  * Base class for all indicators.
  */
-class CIndicator {
+/**
+ * Base class for all indicators.
+ */
+class CIndicator : public CObject {
 public:
   CIndicator() {}
   virtual ~CIndicator() {}
