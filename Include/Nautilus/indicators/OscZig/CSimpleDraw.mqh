@@ -35,6 +35,8 @@ public:
    virtual bool Update(double value, int direction) {
       bool new_peak = false;
       m_bars_since_peak++;
+      m_high_candidate_offset++;
+      m_low_candidate_offset++;
 
       if (direction == 1) { 
          if (m_prev_direction == -1) {
@@ -46,10 +48,7 @@ public:
          } else if (value > m_high_candidate) {
             m_high_candidate = value;
             m_high_candidate_offset = 0;
-         } else {
-            m_high_candidate_offset++;
          }
-         m_low_candidate_offset++;
       } else if (direction == -1) {
          if (m_prev_direction == 1) {
             m_last_peak_value = m_high_candidate;
@@ -60,10 +59,7 @@ public:
          } else if (value < m_low_candidate) {
             m_low_candidate = value;
             m_low_candidate_offset = 0;
-         } else {
-            m_low_candidate_offset++;
          }
-         m_high_candidate_offset++;
       }
       
       m_prev_direction = direction;

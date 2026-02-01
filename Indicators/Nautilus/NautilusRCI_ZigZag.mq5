@@ -74,8 +74,9 @@ private:
       }
 
       if (!m_logic.initialized()) return;
-
-      datetime time_sec = (datetime)(bar.ts_event / 1000000000LL);
+ 
+      // Use Open Time (ts_init) to identify the bar that just closed
+      datetime time_sec = (datetime)(bar.ts_init / 1000000000LL);
       int idx = iBarShift(_Symbol, _Period, time_sec, false);
       if(idx < 0) return;
 
