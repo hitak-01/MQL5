@@ -94,21 +94,21 @@ public:
    virtual void on_tick(const MqlTick &tick) override
    {
       // Update the current bar (preview)
-      if(m_sma_m1.initialized()) BufferMA_M1[0] = m_sma_m1.realtime_value();
+      if(m_sma_m1.initialized()) BufferMA_M1[0] = m_sma_m1.value();
       
       if(m_sma_m5.initialized()) {
-         double rv = m_sma_m5.realtime_value();
+         double rv = m_sma_m5.value();
          _fill_realtime_window(BufferMA_M5, rv, PERIOD_M5);
       }
       
       if(m_sma_m15.initialized()) {
-         double rv = m_sma_m15.realtime_value();
+         double rv = m_sma_m15.value();
          _fill_realtime_window(BufferMA_M15, rv, PERIOD_M15);
       }
    }
 
    virtual void on_bar(const Bar &bar) override { _process_bar(bar, false); }
-   virtual void on_historical_data(const Bar &bar) override { _process_bar(bar, true); }
+   virtual void on_historical_data(const Bar &bar, string sender_id = "") override { _process_bar(bar, true); }
 
 private:
    void _process_bar(const Bar &bar, bool historical)

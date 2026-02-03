@@ -56,7 +56,7 @@ public:
 
    virtual void on_tick(const MqlTick &tick) override { _draw_live(); }
    virtual void on_bar(const Bar &bar) override { _draw_historical(bar); }
-   virtual void on_historical_data(const Bar &bar) override { _draw_historical(bar); }
+   virtual void on_historical_data(const Bar &bar, string sender_id = "") override { _draw_historical(bar); }
 
 private:
    void _draw_historical(const Bar &bar)
