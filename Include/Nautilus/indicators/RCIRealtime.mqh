@@ -97,6 +97,9 @@ public:
    virtual void handle_bar(const Bar &bar) override
    {
       m_has_inputs = true;
+      static int h_count = 0;
+      if(h_count++ < 20 || h_count % 50 == 0) 
+         PrintFormat("CRCIRealtime::handle_bar: bar_time=%s, close=%.2f, count=%d/%d", TimeToString((datetime)(bar.ts_event/1000000000)), bar.close, m_count, m_period);
 
       // Update confirmed history reference
       if (m_initialized) m_prev_value = m_confirmed_rci;
@@ -109,6 +112,7 @@ public:
       
       if (m_count == m_period)
       {
+         if(!m_initialized) PrintFormat("CRCIRealtime: INITIALIZED at count %d", m_count);
          m_initialized = true;
          // Extract chronological prices [Latest (idx-1) ... Oldest (idx)]
          double chrono[];
@@ -117,6 +121,11 @@ public:
             chrono[i] = m_window[(m_idx - 1 - i + m_period) % m_period];
          
          m_confirmed_rci = calculate_rci(chrono);
+         
+         static int r_log_count = 0;
+         if(r_log_count++ < 10 || r_log_count % 50 == 0)
+            PrintFormat("CRCIRealtime: Calculated RCI = %.2f (count=%d)", m_confirmed_rci, m_count);
+
          m_value = m_confirmed_rci;
          if (m_prev_value == 0 && m_count == m_period) m_prev_value = m_confirmed_rci;
       }

@@ -58,6 +58,12 @@ public:
    {
       MqlTick tick;
       if(!SymbolInfoTick(m_symbol, tick)) return;
+      
+      static bool s_all_ready = false;
+      if(!s_all_ready) {
+         if(CheckReadiness()) s_all_ready = true;
+      }
+
       MessageBus *bus = MessageBus::GetInstance();
       
       // Standardized Tick Delivery
@@ -91,11 +97,38 @@ public:
 
    void start()
    {
+      Print("Trader: Starting engine execution...");
       for(int i = 0; i < m_actors.Total(); i++)
       {
          Actor* actor = (Actor*)m_actors.At(i);
          if(CheckPointer(actor) != POINTER_INVALID) actor.on_start();
       }
+      CheckReadiness();
+   }
+
+   bool CheckReadiness()
+   {
+      bool all_ready = true;
+      static bool last_status_all_ready = false;
+      
+      string report = "";
+      for(int i = 0; i < m_market_datas.Total(); i++)
+      {
+         CMarketDataBackfill* md = (CMarketDataBackfill*)m_market_datas.At(i);
+         bool synced = md.is_synced();
+         if(!synced) all_ready = false;
+         
+         report += StringFormat("[%s:%s]", EnumToString(md.get_period()), synced ? "READY" : "WAITING");
+      }
+      
+      if(all_ready != last_status_all_ready || !all_ready)
+      {
+         PrintFormat("Trader: Status Update -> %s", report);
+         if(all_ready) Print("Trader: >>> ALL SYSTEMS READY <<<");
+      }
+      
+      last_status_all_ready = all_ready;
+      return all_ready;
    }
 
    void set_simulation_offset(ENUM_TIMEFRAMES period, int offset_seconds)

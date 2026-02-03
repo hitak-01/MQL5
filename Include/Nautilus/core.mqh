@@ -52,12 +52,16 @@ private:
    MessageBus() : m_is_publishing(false) { m_queue.FreeMode(true); }
 
    void DeliverMessage(const Message &msg) {
+      int match_count = 0;
       for(int i = 0; i < m_subscriptions.Total(); i++) {
          CSubscription* s = (CSubscription*)m_subscriptions.At(i);
          if(s.topic == msg.topic || (s.topic != "" && StringFind(msg.topic, s.topic) == 0)) {
+            match_count++;
             if(CheckPointer(s.handler) != POINTER_INVALID) s.handler.on_message(msg);
          }
       }
+      if(StringFind(msg.topic, "data.bars") == 0 && match_count == 0)
+         PrintFormat("MessageBus: Topic %s published but 0 subscribers found", msg.topic);
    }
 
 public:
@@ -255,6 +259,7 @@ public:
 
    virtual void on_message(const Message &msg) override {
       if(StringFind(msg.topic, "data.bars.") == 0) {
+         // PrintFormat("Actor %s: Received bar topic %s", m_actor_id, msg.topic);
          CBar *b_obj = (CBar*)msg.data; if(CheckPointer(b_obj) != POINTER_INVALID) handle_bar(b_obj.data, msg.historical, msg.sender_id);
       } else if(StringFind(msg.topic, "data.ticks.") == 0) {
          CTick *t_obj = (CTick*)msg.data; if(CheckPointer(t_obj) != POINTER_INVALID) handle_tick_internal(t_obj.data, t_obj.symbol);

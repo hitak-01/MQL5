@@ -52,6 +52,7 @@ public:
 
    ENUM_TIMEFRAMES get_period() const { return m_period; }
    bool is_last_bar_historical() const { return m_is_last_historical; }
+   bool is_synced() const { return m_synced; }
 
    void SetSimulationOffset(int offset_seconds)
    {

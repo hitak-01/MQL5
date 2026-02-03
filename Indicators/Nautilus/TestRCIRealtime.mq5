@@ -88,11 +88,21 @@ private:
       {
          datetime time_sec = (datetime)(bar.ts_event / 1000000000LL);
          int idx = iBarShift(_Symbol, _Period, time_sec, false);
-         if(idx >= 0 && idx < ArraySize(RCIBuffer))
+         int buf_size = ArraySize(RCIBuffer);
+
+         static int debug_count = 0;
+         if(debug_count < 20 || idx < 0)
+         {
+            PrintFormat("RCI DRAW DEBUG: time=%s, idx=%d, buf_size=%d, rci=%.2f", 
+                        TimeToString(time_sec), idx, buf_size, m_rci.value());
+            debug_count++;
+         }
+
+         if(idx >= 0 && idx < buf_size)
          {
             RCIBuffer[idx] = m_rci.value();
             ColorBuffer[idx] = m_rci.get_color_index();
-            LiveBuffer[idx] = EMPTY_VALUE; // Clear live preview for confirmed bars
+            LiveBuffer[idx] = EMPTY_VALUE;
 
             if(m_rci.is_crossover_up())
             {
@@ -117,11 +127,16 @@ private:
    {
       if (m_rci.initialized())
       {
+         static uint last_tick_log = 0;
+         if(GetTickCount() - last_tick_log > 5000) {
+            PrintFormat("RCI LIVE DEBUG: value=%.2f, prev=%.2f", m_rci.value(), m_rci.prev_value());
+            last_tick_log = GetTickCount();
+         }
+
          // Update Live Preview Buffer
          LiveBuffer[0] = m_rci.value();
-         LiveBuffer[1] = RCIBuffer[1]; // Connect to last confirmed bar
+         LiveBuffer[1] = (ArraySize(RCIBuffer) > 1) ? RCIBuffer[1] : LiveBuffer[0]; 
          
-         // Clear confirmed buffer at index 0 to avoid overlap
          RCIBuffer[0] = EMPTY_VALUE;
          ColorBuffer[0] = EMPTY_VALUE;
          
@@ -148,6 +163,7 @@ RCIRealtimeStrategy *g_actor = NULL;
 
 int OnInit()
 {
+   Print(">>> RCI STARTING (v2 Debug) <<<");
    SetIndexBuffer(0, RCIBuffer, INDICATOR_DATA);
    SetIndexBuffer(1, ColorBuffer, INDICATOR_COLOR_INDEX);
    SetIndexBuffer(2, DotBuffer, INDICATOR_DATA);
