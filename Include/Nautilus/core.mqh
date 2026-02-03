@@ -92,6 +92,13 @@ public:
       while(m_queue.Total() > 0) {
          CPendingMessage *pm = (CPendingMessage*)m_queue.Detach(0);
          DeliverMessage(pm.msg);
+         
+         // Fix: Memory Leak - Delete data object AFTER delivery
+         if(CheckPointer(pm.msg.data) == POINTER_DYNAMIC) 
+         {
+            delete pm.msg.data;
+         }
+         
          if(CheckPointer(pm) == POINTER_DYNAMIC) delete pm;
       }
       m_is_publishing = false;
@@ -201,7 +208,7 @@ public:
 class Actor : public IBarReceiver {
 protected:
    string m_actor_id; ENUM_TIMEFRAMES m_timeframe;
-   CArrayObj m_buckets_bars, m_buckets_quotes;
+   CArrayObj m_buckets_bars, m_buckets_ticks;
    IBarObserver* m_bar_observers[];
    CIndicator* m_all_indicators[];
 
@@ -220,7 +227,7 @@ public:
       m_timeframe = (tf == PERIOD_CURRENT) ? _Period : tf;
    }
    virtual ~Actor() { 
-      m_buckets_bars.Clear(); m_buckets_quotes.Clear();
+      m_buckets_bars.Clear(); m_buckets_ticks.Clear();
       ArrayFree(m_bar_observers); ArrayFree(m_all_indicators);
    }
 
@@ -229,9 +236,9 @@ public:
       if(b == NULL) { b = new CIndicatorBucket(bt.id_spec_key()); m_buckets_bars.Add(b); }
       b.add(ind); _add_global(ind);
    }
-   void register_indicator_for_quote_ticks(string sym, CIndicator* ind) {
-      CIndicatorBucket *b = _get_bucket(m_buckets_quotes, sym);
-      if(b == NULL) { b = new CIndicatorBucket(sym); m_buckets_quotes.Add(b); }
+   void register_indicator_for_ticks(string sym, CIndicator* ind) {
+      CIndicatorBucket *b = _get_bucket(m_buckets_ticks, sym);
+      if(b == NULL) { b = new CIndicatorBucket(sym); m_buckets_ticks.Add(b); }
       b.add(ind); _add_global(ind);
    }
    void subscribe_bars(string symbol, ENUM_TIMEFRAMES period = PERIOD_CURRENT) { 
@@ -272,8 +279,8 @@ public:
       if(historical) on_historical_data(bar, sender_id); else on_bar(bar);
    }
    void handle_tick_internal(const MqlTick &tick, string symbol) {
-      CIndicatorBucket *bq = _get_bucket(m_buckets_quotes, symbol);
-      if(bq != NULL) for(int i=0; i<ArraySize(bq.m_indicators); i++) bq.m_indicators[i].handle_tick(tick);
+      CIndicatorBucket *bt = _get_bucket(m_buckets_ticks, symbol);
+      if(bt != NULL) for(int i=0; i<ArraySize(bt.m_indicators); i++) bt.m_indicators[i].handle_tick(tick);
       on_tick(tick);
    }
    virtual void on_tick(const MqlTick &tick) {}

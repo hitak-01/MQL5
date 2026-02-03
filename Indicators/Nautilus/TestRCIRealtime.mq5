@@ -90,6 +90,7 @@ public:
       
       BarType bt(_Symbol, _Period);
       register_indicator_for_bars(bt, m_rci);
+      register_indicator_for_ticks(_Symbol, m_rci);
       
       request_bars(bt, 200);
    }
@@ -195,22 +196,8 @@ private:
          
          RCIBuffer[0] = EMPTY_VALUE;
          ColorBuffer[0] = EMPTY_VALUE;
-         
-         if(m_rci.is_crossover_up())
-         {
-            DotBuffer[0] = LiveBuffer[0];
-            DotColorBuffer[0] = 1;
-         }
-         else if(m_rci.is_crossover_down())
-         {
-            DotBuffer[0] = LiveBuffer[0];
-            DotColorBuffer[0] = 0;
-         }
-         else
-         {
-            DotBuffer[0] = EMPTY_VALUE;
-            DotColorBuffer[0] = EMPTY_VALUE;
-         }
+         DotBuffer[0] = EMPTY_VALUE;
+         DotColorBuffer[0] = EMPTY_VALUE;
       }
    }
 };
