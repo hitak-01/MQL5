@@ -29,14 +29,14 @@ public:
       PrintFormat("[Actor] Subscribed to %s %s", _Symbol, EnumToString((ENUM_TIMEFRAMES)_Period));
    }
 
-   virtual void handle_bar(const Bar *bar, bool historical) override
+   virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") override
    {
       // Proof of Seamless Data Flow:
       // Log EVERY bar with its origin flag.
       PrintFormat("[Actor] Received bar: %s (Historical: %s)", 
                   TimeToString((datetime)bar.ts_event), historical ? "Yes" : "No");
                   
-      Actor::handle_bar(bar, historical);
+      Actor::handle_bar(bar, historical, sender_id);
    }
    
    // No-op for other handlers

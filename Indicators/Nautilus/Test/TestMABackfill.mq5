@@ -54,7 +54,7 @@ public:
       request_bars(BarType(_Symbol, (ENUM_TIMEFRAMES)_Period), history_depth);
    }
 
-   virtual void handle_bar(const Bar *bar, bool historical) override
+   virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") override
    {
       // Seamlessly handle both Historical and Live bars here
       
@@ -89,7 +89,7 @@ public:
                   fully_calculated ? DoubleToString(sma, 5) : "N/A");
                   
       // Chain to base (observers)
-      Actor::handle_bar(bar, historical);
+      Actor::handle_bar(bar, historical, sender_id);
    }
    
    virtual void on_bar(const Bar &bar) override {} // No-op, using handle_bar for unified flow

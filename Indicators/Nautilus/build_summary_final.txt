@@ -1,0 +1,15 @@
+﻿NautilusMA_DualTF_Final_Fix_utf8.log : Result: 0 errors, 0 warnings, 7049 msec elapsed, cpu='X64 Regular'
+NautilusMA_DualTF_utf8.log : Result: 0 errors, 0 warnings, 4116 msec elapsed, cpu='X64 Regular'
+NautilusRCI_ZigZagLimit.log : Result: 37 errors, 7 warnings
+NautilusSMA_ColorSeparated_utf8.log : Result: 0 errors, 0 warnings, 952 msec elapsed, cpu='X64 Regular'
+NautilusSMA_Decoupled_utf8.log : Result: 0 errors, 2 warnings, 685 msec elapsed, cpu='X64 Regular'
+NautilusSMA_Efficient_utf8.log : Result: 0 errors, 0 warnings, 749 msec elapsed, cpu='X64 Regular'
+NautilusSMA_FinalIndicator_utf8.log : Result: 0 errors, 0 warnings, 4363 msec elapsed, cpu='X64 Regular'
+NautilusSMA_TraderPure_Final_Fix_utf8.log : Result: 0 errors, 0 warnings, 6867 msec elapsed, cpu='X64 Regular'
+NautilusSMA_TraderPure_MTF_Final_utf8.log : Result: 0 errors, 0 warnings, 7003 msec elapsed, cpu='X64 Regular'
+NautilusSMA_TraderPure_MTF_utf8.log : Result: 3 errors, 0 warnings
+NautilusSMA_TraderPure_utf8.log : Result: 0 errors, 0 warnings, 5101 msec elapsed, cpu='X64 Regular'
+TestMTFMA.log : Result: 0 errors, 3 warnings, 2003 msec elapsed, cpu='X64 Regular'
+TestRCIRealtime.log : Result: 0 errors, 3 warnings, 1135 msec elapsed, cpu='X64 Regular'
+TestSMARealtime.log : Result: 0 errors, 3 warnings, 1904 msec elapsed, cpu='X64 Regular'
+TestMARealtime_Backfill.log : Result: 92 errors, 6 warnings

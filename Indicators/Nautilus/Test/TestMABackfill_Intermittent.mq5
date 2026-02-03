@@ -80,7 +80,7 @@ public:
       request_bars(BarType(_Symbol, g_tf_high), history_depth);
    }
 
-   virtual void handle_bar(const Bar *bar, bool historical) override
+   virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") override
    {
       // Dispatch based on Bar Timeframe
       if(bar.bar_type.timeframe == (int)g_tf_high)
@@ -91,24 +91,10 @@ public:
             double val = m_sma_m5.value();
             
             // Visual Update: Map M5 bar time to Chart (M1) index
-            // M5 bars cover a range of M1 bars. We fill the bar range or just the start point.
-            // Standard "Step" visual can be approximated by filling range if desired, 
-            // but standard iBarShift logic usually targets the specific time point.
-            // For rigorous MTF visualization, stepping is often preferred, but here we align to start time.
-            
             int idx = iBarShift(_Symbol, PERIOD_M1, (datetime)bar.ts_event, true);
             if(idx >= 0 && idx < ArraySize(ExtMABufferM5))
             {
-               // FILL LOGIC: Since M5 bar represents M5 period, we might want to fill 
-               // the previous 5 M1 bars to create a "step" effect, OR just the anchor point.
-               // Reference pattern (TestMABackfill_Intermittent) does simple assignment.
-               // However, for MTF, simple assignment at `idx` leaves gaps.
-               // Let's stick to the REFERENCE PATTERN: Simple Assignment.
                ExtMABufferM5[idx] = val;
-               
-                // OPTIONAL: Fill the gap to previous M5 bar (make it look stepped)
-                // This logic is purely visual enhancement. If strict reference adherence is required,
-                // we only map exact timestamps. Let's do exact mapping first.
             }
          }
       }
@@ -126,7 +112,7 @@ public:
          }
       }
                   
-      Actor::handle_bar(bar, historical);
+      Actor::handle_bar(bar, historical, sender_id);
    }
    
    virtual void on_bar(const Bar &bar) override {} 

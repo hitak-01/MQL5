@@ -58,7 +58,7 @@ public:
       if(CheckPointer(m_sma) == POINTER_DYNAMIC) delete m_sma;
    }
 
-   virtual void handle_bar(const Bar *bar, bool historical) override
+   virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") override
    {
       // Log Bar time and SMA value
       string origin = historical ? "HISTORICAL" : "LIVE";
@@ -78,7 +78,7 @@ public:
          }
       }
                   
-      Actor::handle_bar(bar, historical);
+      Actor::handle_bar(bar, historical, sender_id);
    }
    
    // No-op for other handlers

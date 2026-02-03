@@ -32,7 +32,7 @@ public:
       Print("[Actor] Subscribed to PERIOD_M1, PERIOD_M5, and PERIOD_H1");
    }
 
-   virtual void handle_bar(const Bar *bar, bool historical) override
+   virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") override
    {
       // Proof of Seamless Data Flow (MTF):
       // Log EVERY bar with its Timeframe and Origin.
@@ -41,7 +41,7 @@ public:
                   TimeToString((datetime)bar.ts_event), 
                   historical ? "Yes" : "No");
                   
-      Actor::handle_bar(bar, historical);
+      Actor::handle_bar(bar, historical, sender_id);
    }
    
    // No-op for other handlers

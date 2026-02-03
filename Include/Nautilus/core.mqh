@@ -168,9 +168,9 @@ public:
 class CIndicator : public CObject {
 public:
    virtual void reset() = 0;
-   virtual void handle_bar(const Bar &bar) = 0;
-   virtual void handle_quote_tick(const MqlTick &tick) = 0;
-   virtual void handle_trade_tick(const MqlTick &tick) = 0;
+   virtual void handle_bar(const Bar &bar) {}
+   virtual void handle_quote_tick(const MqlTick &tick) {}
+   virtual void handle_trade_tick(const MqlTick &tick) {}
    virtual bool initialized() const = 0;
    virtual double value() const = 0;
    virtual string name() const = 0;

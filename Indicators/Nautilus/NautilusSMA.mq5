@@ -46,12 +46,10 @@ public:
    }
 
    // Called when a bar (historical or live) is pushed through the MessageBus
-   virtual void handle_bar(const Bar* bar, bool historical) override
+   virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") override
    {
-      if(bar == NULL) return;
-      
       // Update the underlying Nautilus indicator
-      m_sma.handle_bar(*bar);
+      m_sma.handle_bar(bar);
       
       // Since this is an indicator, we need to map back to the MQL5 buffer.
       // In a "real" Nautilus data flow, the actor might publish a new signal instead.
@@ -64,7 +62,7 @@ public:
       }
       
       // Call base to handle gap detection etc.
-      Actor::handle_bar(bar, historical);
+      Actor::handle_bar(bar, historical, sender_id);
    }
    
    double get_value() const { return m_sma.value(); }
