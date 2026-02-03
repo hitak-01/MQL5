@@ -190,7 +190,7 @@ private:
       if (m_rci.initialized())
       {
          // Update Live Preview Buffer
-         LiveBuffer[0] = m_rci.value();
+         LiveBuffer[0] = m_rci.live_value();
          LiveBuffer[1] = (ArraySize(RCIBuffer) > 1) ? RCIBuffer[1] : LiveBuffer[0]; 
          
          RCIBuffer[0] = EMPTY_VALUE;
