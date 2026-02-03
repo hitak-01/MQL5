@@ -16,7 +16,7 @@
  * 
  * Logic:
  * - handle_bar: Officially advances the sliding window.
- * - handle_quote_tick: Temporarily updates the current value using tick data.
+ * - handle_tick: Temporarily updates the current value using tick data.
  */
 class CSMARealtime : public CIndicator
 {
@@ -85,41 +85,29 @@ public:
     * Temporary Update (Tick Modify)
     * This modifies the 'value' without changing the window or sum.
     */
-   virtual void handle_quote_tick(const MqlTick &tick) override
+   virtual void handle_tick(const MqlTick &tick) override
    {
-      // Extract price (Mid if available, otherwise Bid)
-      double price = (tick.bid > 0 && tick.ask > 0) ? (tick.bid + tick.ask) / 2.0 : tick.bid;
-      if(price <= 0) return;
-
-      if(m_count < m_period)
-      {
-         // Temporary average including the current building bar (as a tick)
-         m_value = (m_sum + price) / (m_count + 1);
+      if(tick.flags & (TICK_FLAG_BID | TICK_FLAG_ASK)) {
+         double price = (tick.bid > 0 && tick.ask > 0) ? (tick.bid + tick.ask) / 2.0 : tick.bid;
+         if(price > 0) {
+            if(m_count < m_period) m_value = (m_sum + price) / (m_count + 1);
+            else {
+               double temp_sum = m_sum - m_window[m_idx] + price;
+               m_value = temp_sum / m_period;
+            }
+            m_has_inputs = true;
+         }
       }
-      else
-      {
-         // Temporary average: Subtract current slot (oldest) and add current tick
-         // but do NOT modify m_sum or m_window!
-         double temp_sum = m_sum - m_window[m_idx] + price;
-         m_value = temp_sum / m_period;
+      if(tick.flags & TICK_FLAG_LAST) {
+         if(tick.last > 0) {
+            if(m_count < m_period) m_value = (m_sum + tick.last) / (m_count + 1);
+            else {
+               double temp_sum = m_sum - m_window[m_idx] + tick.last;
+               m_value = temp_sum / m_period;
+            }
+            m_has_inputs = true;
+         }
       }
-      m_has_inputs = true;
-   }
-
-   virtual void handle_trade_tick(const MqlTick &tick) override
-   {
-      if(tick.last <= 0) return;
-      
-      if(m_count < m_period)
-      {
-         m_value = (m_sum + tick.last) / (m_count + 1);
-      }
-      else
-      {
-         double temp_sum = m_sum - m_window[m_idx] + tick.last;
-         m_value = temp_sum / m_period;
-      }
-      m_has_inputs = true;
    }
 
    virtual bool      has_inputs() const override { return m_has_inputs; }

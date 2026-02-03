@@ -73,16 +73,14 @@ public:
       update_raw(bar.high, bar.low);
    }
 
-   virtual void      handle_quote_tick(const MqlTick &tick) override
+   virtual void      handle_tick(const MqlTick &tick) override
    {
-      double ask = tick.ask;
-      double bid = tick.bid;
-      if(ask > 0 && bid > 0) update_raw(ask, bid);
-   }
-
-   virtual void      handle_trade_tick(const MqlTick &tick) override
-   {
-      if(tick.last > 0) update_raw(tick.last, tick.last);
+      if(tick.flags & (TICK_FLAG_BID | TICK_FLAG_ASK)) {
+         if(tick.ask > 0 && tick.bid > 0) update_raw(tick.ask, tick.bid);
+      }
+      if(tick.flags & TICK_FLAG_LAST) {
+         if(tick.last > 0) update_raw(tick.last, tick.last);
+      }
    }
 
    /**

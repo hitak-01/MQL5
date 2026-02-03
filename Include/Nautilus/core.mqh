@@ -8,7 +8,7 @@
 
 #include <Object.mqh>
 #include <Arrays\ArrayObj.mqh>
-
+class CIndicator;
 /**
  * 1. BASE STRUCTURES
  */
@@ -164,19 +164,18 @@ public:
    virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") = 0;
    virtual void on_message(const Message &msg) override {}
 };
-
+/*
 class CIndicator : public CObject {
 public:
    virtual void reset() = 0;
    virtual void handle_bar(const Bar &bar) {}
-   virtual void handle_quote_tick(const MqlTick &tick) {}
-   virtual void handle_trade_tick(const MqlTick &tick) {}
+   virtual void handle_tick(const MqlTick &tick) {}
    virtual bool initialized() const = 0;
    virtual double value() const = 0;
    virtual string name() const = 0;
    virtual bool has_inputs() const = 0;
 };
-
+*/
 class IBarObserver {
 public:
    virtual void on_bar(const Bar &bar) = 0;
@@ -269,11 +268,7 @@ public:
    }
    void handle_tick_internal(const MqlTick &tick, string symbol) {
       CIndicatorBucket *bq = _get_bucket(m_buckets_quotes, symbol);
-      if(bq != NULL) for(int i=0; i<ArraySize(bq.m_indicators); i++) 
-      {
-         if((tick.flags & TICK_FLAG_BID) || (tick.flags & TICK_FLAG_ASK)) bq.m_indicators[i].handle_quote_tick(tick);
-         if(tick.flags & TICK_FLAG_LAST) bq.m_indicators[i].handle_trade_tick(tick);
-      }
+      if(bq != NULL) for(int i=0; i<ArraySize(bq.m_indicators); i++) bq.m_indicators[i].handle_tick(tick);
       on_tick(tick);
    }
    virtual void on_tick(const MqlTick &tick) {}
@@ -283,3 +278,77 @@ public:
 
 #define CActor Actor
 #endif
+
+
+
+
+/**
+ * Base class for all indicators.
+ * Implements the "Template Method" pattern for update flow control
+ * and the "Observer" pattern for visualization.
+ */
+class CIndicator : public CObject
+{
+protected:
+   CArrayObj         m_visualizers; // List of IVisualizer*
+
+public:
+   CIndicator() {}
+   virtual ~CIndicator() {}
+
+   // --- Template Methods (Infrastructure: Do Not Override) ---
+
+   /**
+    * Handles a new bar event.
+    * 1. Calls user logic (on_bar).
+    * 2. Notifies visualizers.
+
+
+   // --- Visualization Registration (Type-Safe) ---
+
+   /**
+    * Registers a visualizer for this indicator.
+    * T: The concrete Indicator type (e.g. CRSI).
+    * V: The concrete Visualizer type (must implement IVisualizerT<T>).
+    */
+   template<typename T, typename V>
+   void RegisterVisualizer(V* visualizer, const T* self_ptr)
+   {
+      // 1. Bind the typed pointer (const correctness enforced)
+      visualizer.Bind(self_ptr);
+      
+      // 2. Add to observer list
+      m_visualizers.Add(visualizer);
+   }
+
+
+   // --- Virtual Logic Methods (User: Override These) ---
+   
+   virtual void handle_bar(const Bar &bar) {}
+   virtual void handle_tick(const MqlTick &tick) {}
+
+   // --- Notification Helper ---
+/*
+   void NotifyVisualizers()
+   {
+      int total = m_visualizers.Total();
+      for(int i=0; i<total; i++)
+      {
+         IVisualizer* vis = (IVisualizer*)m_visualizers.At(i);
+         if(CheckPointer(vis) != POINTER_INVALID)
+         {
+            vis.OnUpdate();
+         }
+      }
+   }*/
+
+public:
+   // --- Common Properties (Must be const for Visualizer access) ---
+   
+   virtual void      reset() = 0;
+   virtual bool      has_inputs() const = 0;
+   virtual bool      initialized() const = 0;
+   virtual string    name() const = 0;
+   virtual double    value() const = 0;
+};
+//+------------------------------------------------------------------+

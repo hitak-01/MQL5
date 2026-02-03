@@ -76,7 +76,8 @@ public:
    }
 
    virtual void on_bar(const Bar &bar) override { _update(bar); }
-   virtual void on_historical_data(const Bar &bar) override { _update(bar); }
+    virtual void on_historical_data(const Bar &bar, string sender_id = "") override { _update(bar); }
+
 
 private:
    void _update(const Bar &bar)
