@@ -50,19 +50,38 @@ double       DotBuffer[];
 double       DotColorBuffer[];
 double       LiveBuffer[];
 
+// --- Helper for Pending Draws ---
+class CPendingDraw : public CObject
+{
+public:
+   datetime time;
+   double   rci;
+   int      clr_idx;
+   bool     is_up;
+   bool     is_down;
+   CPendingDraw(datetime t, double r, int c, bool u, bool d) 
+      : time(t), rci(r), clr_idx(c), is_up(u), is_down(d) {}
+};
+
 // --- RCI Strategy ---
 class RCIRealtimeStrategy : public Actor
 {
 private:
    CRCIRealtime  *m_rci;
+   CArrayObj      m_pending_draws;
 
 public:
    RCIRealtimeStrategy(int p) : Actor("RCIRealtime")
    {
       m_rci = new CRCIRealtime(p);
+      m_pending_draws.FreeMode(true);
    }
    
-   ~RCIRealtimeStrategy() { if(CheckPointer(m_rci) == POINTER_DYNAMIC) delete m_rci; }
+   ~RCIRealtimeStrategy() 
+   { 
+      if(CheckPointer(m_rci) == POINTER_DYNAMIC) delete m_rci; 
+      m_pending_draws.Clear();
+   }
    
    virtual void on_start() override
    {
@@ -76,9 +95,10 @@ public:
    }
 
    virtual void on_tick(const MqlTick &tick) override { 
+      _retry_pending();
       _draw_live(); 
    }
-   virtual void on_bar(const Bar &bar) override { _draw_historical(bar); }
+   virtual void on_bar(const Bar &bar) override { _draw_historical(bar); _retry_pending(); }
    virtual void on_historical_data(const Bar &bar, string sender_id = "") override { _draw_historical(bar); }
 
 private:
@@ -87,38 +107,80 @@ private:
       if (m_rci.initialized())
       {
          datetime time_sec = (datetime)(bar.ts_event / 1000000000LL);
-         int idx = iBarShift(_Symbol, _Period, time_sec, false);
-         int buf_size = ArraySize(RCIBuffer);
+         _draw_at_time(time_sec, m_rci.value(), m_rci.get_color_index(), 
+                       m_rci.is_crossover_up(), m_rci.is_crossover_down());
+      }
+   }
 
-         static int debug_count = 0;
-         if(debug_count < 20 || idx < 0)
+   void _draw_at_time(datetime time_sec, double rci_val, int color_idx, bool is_up, bool is_down)
+   {
+      int idx = iBarShift(_Symbol, _Period, time_sec, false);
+      int buf_size = ArraySize(RCIBuffer);
+
+      if(idx >= 0 && idx < buf_size)
+      {
+         RCIBuffer[idx] = rci_val;
+         ColorBuffer[idx] = color_idx;
+         LiveBuffer[idx] = EMPTY_VALUE;
+
+         if(is_up)
          {
-            PrintFormat("RCI DRAW DEBUG: time=%s, idx=%d, buf_size=%d, rci=%.2f", 
-                        TimeToString(time_sec), idx, buf_size, m_rci.value());
-            debug_count++;
+            DotBuffer[idx] = rci_val;
+            DotColorBuffer[idx] = 1; 
          }
+         else if(is_down)
+         {
+            DotBuffer[idx] = rci_val;
+            DotColorBuffer[idx] = 0; 
+         }
+         else
+         {
+            DotBuffer[idx] = EMPTY_VALUE;
+            DotColorBuffer[idx] = EMPTY_VALUE;
+         }
+      }
+      else if(idx == -1)
+      {
+         // Queue for retry
+         m_pending_draws.Add(new CPendingDraw(time_sec, rci_val, color_idx, is_up, is_down));
+         
+         static int debug_count = 0;
+         if(debug_count++ < 5)
+            PrintFormat("RCI: Queued pending draw for %s (idx=-1)", TimeToString(time_sec));
+      }
+   }
 
+   void _retry_pending()
+   {
+      if(m_pending_draws.Total() == 0) return;
+      
+      int buf_size = ArraySize(RCIBuffer);
+      for(int i = m_pending_draws.Total() - 1; i >= 0; i--)
+      {
+         CPendingDraw *pd = (CPendingDraw*)m_pending_draws.At(i);
+         int idx = iBarShift(_Symbol, _Period, pd.time, false);
+         
          if(idx >= 0 && idx < buf_size)
          {
-            RCIBuffer[idx] = m_rci.value();
-            ColorBuffer[idx] = m_rci.get_color_index();
-            LiveBuffer[idx] = EMPTY_VALUE;
-
-            if(m_rci.is_crossover_up())
-            {
-               DotBuffer[idx] = RCIBuffer[idx];
-               DotColorBuffer[idx] = 1; 
-            }
-            else if(m_rci.is_crossover_down())
-            {
-               DotBuffer[idx] = RCIBuffer[idx];
-               DotColorBuffer[idx] = 0; 
-            }
-            else
-            {
+            RCIBuffer[idx] = pd.rci;
+            ColorBuffer[idx] = pd.clr_idx;
+            
+            if(pd.is_up) {
+               DotBuffer[idx] = pd.rci;
+               DotColorBuffer[idx] = 1;
+            } else if(pd.is_down) {
+               DotBuffer[idx] = pd.rci;
+               DotColorBuffer[idx] = 0;
+            } else {
                DotBuffer[idx] = EMPTY_VALUE;
                DotColorBuffer[idx] = EMPTY_VALUE;
             }
+
+            static int flush_count = 0;
+            if(flush_count++ < 5)
+               PrintFormat("RCI: Successfully flushed pending draw for %s", TimeToString(pd.time));
+            
+            m_pending_draws.Delete(i); // Delete AFTER using 'pd' pointer
          }
       }
    }
@@ -127,12 +189,6 @@ private:
    {
       if (m_rci.initialized())
       {
-         static uint last_tick_log = 0;
-         if(GetTickCount() - last_tick_log > 5000) {
-            PrintFormat("RCI LIVE DEBUG: value=%.2f, prev=%.2f", m_rci.value(), m_rci.prev_value());
-            last_tick_log = GetTickCount();
-         }
-
          // Update Live Preview Buffer
          LiveBuffer[0] = m_rci.value();
          LiveBuffer[1] = (ArraySize(RCIBuffer) > 1) ? RCIBuffer[1] : LiveBuffer[0]; 

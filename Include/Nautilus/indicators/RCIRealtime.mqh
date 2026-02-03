@@ -133,11 +133,11 @@ public:
 
    virtual void handle_tick(const MqlTick &tick) override
    {
-      if(tick.flags & (TICK_FLAG_BID | TICK_FLAG_ASK)) {
+      if((tick.flags & (TICK_FLAG_BID | TICK_FLAG_ASK)) != 0) {
          double price = (tick.bid > 0 && tick.ask > 0) ? (tick.bid + tick.ask) / 2.0 : tick.bid;
          update_realtime(price);
       }
-      if(tick.flags & TICK_FLAG_LAST) {
+      if((tick.flags & TICK_FLAG_LAST) != 0) {
          if(tick.last > 0) update_realtime(tick.last);
       }
    }
