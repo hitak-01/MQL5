@@ -161,7 +161,7 @@ class CTick : public CObject { public: MqlTick data; string symbol; CTick() {} C
 
 class IBarReceiver : public IMessageHandler {
 public:
-   virtual void handle_bar(const Bar &bar, bool historical) = 0;
+   virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") = 0;
    virtual void on_message(const Message &msg) override {}
 };
 
@@ -256,16 +256,16 @@ public:
 
    virtual void on_message(const Message &msg) override {
       if(StringFind(msg.topic, "data.bars.") == 0) {
-         CBar *b_obj = (CBar*)msg.data; if(CheckPointer(b_obj) != POINTER_INVALID) handle_bar(b_obj.data, msg.historical);
+         CBar *b_obj = (CBar*)msg.data; if(CheckPointer(b_obj) != POINTER_INVALID) handle_bar(b_obj.data, msg.historical, msg.sender_id);
       } else if(StringFind(msg.topic, "data.ticks.") == 0) {
          CTick *t_obj = (CTick*)msg.data; if(CheckPointer(t_obj) != POINTER_INVALID) handle_tick_internal(t_obj.data, t_obj.symbol);
       }
    }
-   virtual void handle_bar(const Bar &bar, bool historical) override {
+   virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") override {
       CIndicatorBucket *b = _get_bucket(m_buckets_bars, bar.bar_type.id_spec_key());
       if(b != NULL) for(int i=0; i<ArraySize(b.m_indicators); i++) b.m_indicators[i].handle_bar(bar);
       for(int i=0; i<ArraySize(m_bar_observers); i++) m_bar_observers[i].on_bar(bar);
-      if(historical) on_historical_data(bar); else on_bar(bar);
+      if(historical) on_historical_data(bar, sender_id); else on_bar(bar);
    }
    void handle_tick_internal(const MqlTick &tick, string symbol) {
       CIndicatorBucket *bq = _get_bucket(m_buckets_quotes, symbol);
@@ -278,7 +278,7 @@ public:
    }
    virtual void on_tick(const MqlTick &tick) {}
    virtual void on_bar(const Bar &bar) {}
-   virtual void on_historical_data(const Bar &bar) {}
+   virtual void on_historical_data(const Bar &bar, string sender_id = "") {}
 };
 
 #define CActor Actor
