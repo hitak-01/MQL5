@@ -69,10 +69,17 @@ public:
       _calculate();
    }
 
-   virtual void      handle_tick(const MqlTick &tick) override
+   virtual void      handle_quote_tick(const MqlTick &tick) override
    {
-      m_fast_ma.handle_tick(tick);
-      m_slow_ma.handle_tick(tick);
+      m_fast_ma.handle_quote_tick(tick);
+      m_slow_ma.handle_quote_tick(tick);
+      _calculate();
+   }
+
+   virtual void      handle_trade_tick(const MqlTick &tick) override
+   {
+      m_fast_ma.handle_trade_tick(tick);
+      m_slow_ma.handle_trade_tick(tick);
       _calculate();
    }
 

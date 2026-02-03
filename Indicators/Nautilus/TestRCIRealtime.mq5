@@ -90,7 +90,7 @@ private:
          int idx = iBarShift(_Symbol, _Period, time_sec, false);
          if(idx >= 0 && idx < ArraySize(RCIBuffer))
          {
-            RCIBuffer[idx] = m_rci.confirmed_value();
+            RCIBuffer[idx] = m_rci.value();
             ColorBuffer[idx] = m_rci.get_color_index();
             LiveBuffer[idx] = EMPTY_VALUE; // Clear live preview for confirmed bars
 

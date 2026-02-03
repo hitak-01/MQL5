@@ -1,5 +1,5 @@
 //+------------------------------------------------------------------+
-//|                                                 SMARealtime.mqh |
+//|                                                   SMARealtime.mqh |
 //|                                  Copyright 2026, Antigravity AI  |
 //|                                             https://google.com   |
 //+------------------------------------------------------------------+
@@ -10,24 +10,23 @@
 #include "../core.mqh"
 
 /**
- * CSMARealtime - Simple Moving Average with realtime preview
+ * CSMARealtime
+ * A Simple Moving Average that supports real-time modification via ticks
+ * WITHOUT corrupting the historical bar window.
  * 
- * Key distinction:
- * - value() returns the CONFIRMED SMA (based on finalized bars only)
- * - realtime_value() returns preview with current tick (for live display on Bar[0])
+ * Logic:
+ * - handle_bar: Officially advances the sliding window.
+ * - handle_quote_tick: Temporarily updates the current value using tick data.
  */
 class CSMARealtime : public CIndicator
 {
 private:
    int               m_period;
-   double            m_window[];      // Circular buffer for confirmed closes
-   int               m_idx;           // Current position in circular buffer
-   int               m_count;         // Number of bars received
-   double            m_sum;           // Running sum of confirmed closes
-   
-   double            m_confirmed_value;  // SMA based on confirmed bars only
-   double            m_realtime_value;   // Preview including current tick
-   
+   double            m_window[];
+   int               m_idx;      // Points to the NEXT slot to be replaced (oldest data)
+   int               m_count;    // Number of confirmed bars
+   double            m_sum;      // Sum of confirmed bars in the window
+   double            m_value;    // The visible average (can be real-time/temporary)
    bool              m_has_inputs;
    bool              m_initialized;
 
@@ -44,80 +43,88 @@ public:
    virtual void reset() override
    {
       for(int i = 0; i < ArraySize(m_window); i++) m_window[i] = 0.0;
-      m_idx = 0; 
-      m_count = 0; 
+      m_idx = 0;
+      m_count = 0;
       m_sum = 0.0;
-      m_confirmed_value = 0.0;
-      m_realtime_value = 0.0;
-      m_has_inputs = false; 
+      m_value = 0.0;
+      m_has_inputs = false;
       m_initialized = false;
    }
 
    /**
-    * Handle confirmed bar - updates the CONFIRMED SMA value
+    * Official Update (Confirmed Bar)
+    * This advances the sliding window permanently.
     */
    virtual void handle_bar(const Bar &bar) override
    {
       m_has_inputs = true;
-      
+
       if(m_count < m_period)
       {
-         // Filling up the window
          m_sum += bar.close;
          m_window[m_idx] = bar.close;
          m_idx = (m_idx + 1) % m_period;
          m_count++;
-         m_confirmed_value = m_sum / m_count;
-         
-         if(m_count == m_period) 
+         m_value = m_sum / m_count;
+
+         if(m_count == m_period)
             m_initialized = true;
       }
       else
       {
-         // Window is full - roll forward
-         m_sum -= m_window[m_idx];  // Remove oldest
-         m_sum += bar.close;        // Add newest
+         // Remove oldest, add newest
+         m_sum -= m_window[m_idx];
+         m_sum += bar.close;
          m_window[m_idx] = bar.close;
          m_idx = (m_idx + 1) % m_period;
-         m_confirmed_value = m_sum / m_period;
+         m_value = m_sum / m_period;
       }
-      
-      // Realtime value equals confirmed value at bar confirmation
-      m_realtime_value = m_confirmed_value;
    }
 
-   virtual void handle_tick(const MqlTick &tick) override
+   /**
+    * Temporary Update (Tick Modify)
+    * This modifies the 'value' without changing the window or sum.
+    */
+   virtual void handle_quote_tick(const MqlTick &tick) override
    {
-      double price = (tick.last > 0) ? tick.last : ((tick.bid > 0 && tick.ask > 0) ? (tick.bid + tick.ask) / 2.0 : tick.bid);
+      // Extract price (Mid if available, otherwise Bid)
+      double price = (tick.bid > 0 && tick.ask > 0) ? (tick.bid + tick.ask) / 2.0 : tick.bid;
       if(price <= 0) return;
-      
-      m_has_inputs = true;
-      
-      // Calculate preview: what would SMA be if current price becomes close?
+
       if(m_count < m_period)
       {
-         m_realtime_value = (m_sum + price) / (m_count + 1);
+         // Temporary average including the current building bar (as a tick)
+         m_value = (m_sum + price) / (m_count + 1);
       }
       else
       {
-         // Replace oldest value with current price temporarily
+         // Temporary average: Subtract current slot (oldest) and add current tick
+         // but do NOT modify m_sum or m_window!
          double temp_sum = m_sum - m_window[m_idx] + price;
-         m_realtime_value = temp_sum / m_period;
+         m_value = temp_sum / m_period;
       }
+      m_has_inputs = true;
    }
 
-   // --- Accessors ---
-   
-   /** Returns CONFIRMED SMA value (based on finalized bars only) */
-   virtual double value() const override { return m_confirmed_value; }
-   
-   /** Returns REALTIME preview SMA (includes current tick) */
-   double realtime_value() const { return m_realtime_value; }
-   
-   virtual bool has_inputs() const override { return m_has_inputs; }
-   virtual bool initialized() const override { return m_initialized; }
-   virtual string name() const override { return "SMA_Realtime"; }
-   
-   /** Number of bars processed */
-   int count() const { return m_count; }
+   virtual void handle_trade_tick(const MqlTick &tick) override
+   {
+      if(tick.last <= 0) return;
+      
+      if(m_count < m_period)
+      {
+         m_value = (m_sum + tick.last) / (m_count + 1);
+      }
+      else
+      {
+         double temp_sum = m_sum - m_window[m_idx] + tick.last;
+         m_value = temp_sum / m_period;
+      }
+      m_has_inputs = true;
+   }
+
+   virtual bool      has_inputs() const override { return m_has_inputs; }
+   virtual bool      initialized() const override { return m_initialized; }
+   virtual double    value() const override { return m_value; }
+   virtual string    name() const override { return "SMA_Realtime"; }
 };
+//+------------------------------------------------------------------+

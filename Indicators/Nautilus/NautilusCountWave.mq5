@@ -108,10 +108,17 @@ private:
          UpTrendBuffer[idx] = EMPTY_VALUE;
          DownTrendBuffer[idx] = EMPTY_VALUE;
          
+         int abs_count = MathAbs(wave_count);
+         bool is_even = (abs_count % 2 == 0);
+         
          if (wave_count > 0) {
-            UpTrendBuffer[idx] = (double)wave_count;
+            // UpTrend Session (Blue)
+            // Odd: Positive (Top), Even: Negative (Bottom)
+            UpTrendBuffer[idx] = is_even ? -(double)abs_count : (double)abs_count;
          } else if (wave_count < 0) {
-            DownTrendBuffer[idx] = (double)wave_count; // Negative value as per original logic?
+            // DownTrend Session (Orange)
+            // Odd: Negative (Bottom), Even: Positive (Top)
+            DownTrendBuffer[idx] = is_even ? (double)abs_count : -(double)abs_count;
          }
       }
    }

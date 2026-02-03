@@ -87,7 +87,8 @@ public:
       update_raw(bar.high, bar.low, (datetime)bar.ts_init);
    }
 
-   virtual void      handle_tick(const MqlTick &tick) override {}
+   virtual void      handle_quote_tick(const MqlTick &tick) override {}
+   virtual void      handle_trade_tick(const MqlTick &tick) override {}
 
    /**
     * Update the indicator with raw values.
