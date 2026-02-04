@@ -49,9 +49,9 @@ public:
       
       BarType bt(_Symbol, _Period);
       register_indicator_for_bars(bt, m_sma);
-      register_indicator_for_quote_ticks(_Symbol, m_sma);
+      register_indicator_for_ticks(_Symbol, m_sma);
        
-      request_bars(bt, 500); 
+      request_bars(bt, 20); 
    }
 
    virtual void on_tick(const MqlTick &tick) override { _draw_live(); }
