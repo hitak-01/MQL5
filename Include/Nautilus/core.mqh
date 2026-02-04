@@ -55,7 +55,7 @@ private:
       int match_count = 0;
       for(int i = 0; i < m_subscriptions.Total(); i++) {
          CSubscription* s = (CSubscription*)m_subscriptions.At(i);
-         if(s.topic == msg.topic || (s.topic != "" && StringFind(msg.topic, s.topic) == 0)) {
+         if(s.topic == msg.topic){// || (s.topic != "" && StringFind(msg.topic, s.topic) == 0)) {
             match_count++;
             if(CheckPointer(s.handler) != POINTER_INVALID) s.handler.on_message(msg);
          }
