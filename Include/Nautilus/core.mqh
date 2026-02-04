@@ -74,6 +74,11 @@ public:
    }
    void subscribe(string topic, IMessageHandler* handler) {
       if(handler == NULL) return;
+      // Prevent duplicate subscriptions
+      for(int i=0; i<m_subscriptions.Total(); i++) {
+         CSubscription* s = (CSubscription*)m_subscriptions.At(i);
+         if(s.topic == topic && s.handler == handler) return;
+      }
       m_subscriptions.Add(new CSubscription(topic, handler));
    }
    void publish(string topic, CObject* data, double val = 0.0, string snd = "", bool hist = false) {
@@ -119,7 +124,9 @@ public:
 struct BarRequest {
    string symbol;
    int timeframe;
-   long start_time, end_time;
+   long start_time;
+   long end_time;
+   string request_id; // Unique identifier for routing
 };
 
 class CBarRequest : public CObject {
@@ -249,12 +256,34 @@ public:
       MessageBus::GetInstance().subscribe("data.ticks." + symbol, GetPointer(this)); 
    }
    void request_bars(BarType &bt, int limit) {
-      BarRequest req; req.symbol = bt.symbol; req.timeframe = bt.timeframe; req.start_time = 0; req.end_time = 0;
+      // Generate unique request ID using pointer
+      string req_id = StringFormat("%p", GetPointer(this));
+      
+      // Subscribe to unique topic FIRST
+      string topic = StringFormat("data.bars.%s.%s.req_%s", bt.symbol, EnumToString((ENUM_TIMEFRAMES)bt.timeframe), req_id);
+      MessageBus::GetInstance().subscribe(topic, GetPointer(this));
+      
+      BarRequest req; 
+      req.symbol = bt.symbol; 
+      req.timeframe = bt.timeframe; 
+      req.start_time = 0; 
+      req.end_time = 0;
+      req.request_id = req_id; // Set ID
+      
       MessageBus::GetInstance().publish("internal.request.bars", new CBarRequest(req), (double)limit);
    }
    void request_bars(BarType &bt, datetime start, datetime end) {
-      BarRequest req; req.symbol = bt.symbol; req.timeframe = bt.timeframe; 
-      req.start_time = (long)start; req.end_time = (long)end;
+      string req_id = StringFormat("%p", GetPointer(this));
+      string topic = StringFormat("data.bars.%s.%s.req_%s", bt.symbol, EnumToString((ENUM_TIMEFRAMES)bt.timeframe), req_id);
+      MessageBus::GetInstance().subscribe(topic, GetPointer(this));
+      
+      BarRequest req; 
+      req.symbol = bt.symbol; 
+      req.timeframe = bt.timeframe; 
+      req.start_time = (long)start; 
+      req.end_time = (long)end;
+      req.request_id = req_id;
+      
       MessageBus::GetInstance().publish("internal.request.bars", new CBarRequest(req), 0.0);
    }
 
@@ -301,8 +330,7 @@ public:
  */
 class CIndicator : public CObject
 {
-protected:
-   CArrayObj         m_visualizers; // List of IVisualizer*
+
 
 public:
    CIndicator() {}
@@ -323,15 +351,7 @@ public:
     * T: The concrete Indicator type (e.g. CRSI).
     * V: The concrete Visualizer type (must implement IVisualizerT<T>).
     */
-   template<typename T, typename V>
-   void RegisterVisualizer(V* visualizer, const T* self_ptr)
-   {
-      // 1. Bind the typed pointer (const correctness enforced)
-      visualizer.Bind(self_ptr);
-      
-      // 2. Add to observer list
-      m_visualizers.Add(visualizer);
-   }
+ 
 
 
    // --- Virtual Logic Methods (User: Override These) ---
@@ -339,20 +359,7 @@ public:
    virtual void handle_bar(const Bar &bar) {}
    virtual void handle_tick(const MqlTick &tick) {}
 
-   // --- Notification Helper ---
-/*
-   void NotifyVisualizers()
-   {
-      int total = m_visualizers.Total();
-      for(int i=0; i<total; i++)
-      {
-         IVisualizer* vis = (IVisualizer*)m_visualizers.At(i);
-         if(CheckPointer(vis) != POINTER_INVALID)
-         {
-            vis.OnUpdate();
-         }
-      }
-   }*/
+ 
 
 public:
    // --- Common Properties (Must be const for Visualizer access) ---
