@@ -115,6 +115,21 @@ public:
     }
   }
 
+  int fetch_bars(const BarType &bt, datetime start_time, datetime end_time, CArrayObj &out_bars) {
+    MqlRates rates[];
+    ArraySetAsSeries(rates, false);
+    ResetLastError();
+    int copied = CopyRates(bt.symbol, (ENUM_TIMEFRAMES)bt.timeframe, start_time, end_time, rates);
+    if (copied > 0) {
+      for (int i = 0; i < copied; i++) {
+        Bar bar = Bar::from_rates(rates[i], bt);
+        out_bars.Add(new CBar(bar));
+      }
+      return copied;
+    }
+    return 0;
+  }
+
 protected:
   void publish_rates_as_bars(string symbol, ENUM_TIMEFRAMES tf, MqlRates &rates[], int count, string request_id) {
     ENUM_TIMEFRAMES resolved_tf = (tf == PERIOD_CURRENT) ? _Period : tf;
