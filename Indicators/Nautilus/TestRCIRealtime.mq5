@@ -92,7 +92,7 @@ public:
       register_indicator_for_bars(bt, m_rci);
       register_indicator_for_ticks(_Symbol, m_rci);
       
-      request_bars(bt, 200);
+      request_bars(bt, 20);
    }
 
    virtual void on_tick(const MqlTick &tick) override { 

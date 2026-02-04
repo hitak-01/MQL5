@@ -3,6 +3,10 @@
 //+------------------------------------------------------------------+
 #include "core.mqh"
 
+// Constants for bar indexing
+#define INDEX_LATEST_COMPLETED_BAR 1
+#define INDEX_CURRENT_BAR 0
+
 class DataClient : public IMessageHandler {
 private:
   CArrayObj m_retry_queue;
@@ -83,7 +87,7 @@ public:
       m_retry_queue.Add(temp_queue.Detach(i));
     }
   }
-
+/*
   bool request_bars_count(string symbol, ENUM_TIMEFRAMES tf, int count) {
     MqlRates rates[];
     ArraySetAsSeries(rates, false);
@@ -94,6 +98,24 @@ public:
       string samples = "";
       for(int i=0; i<MathMin(5, copied); i++) samples += StringFormat("%.2f ", rates[i].close);
       PrintFormat("DataClient: Successfully copied %d bars for %s (%s). Samples: %s", copied, symbol, EnumToString(tf), samples);
+      return true;
+    } else {
+      int err = GetLastError();
+      if (err != 0) PrintFormat("DataClient WARNING: CopyRates failed for %s (%s). Error: %d", symbol, EnumToString(tf), err);
+      return false;
+    }
+  }*/
+  
+  
+   bool request_bars_count(string symbol, ENUM_TIMEFRAMES tf, int count) {
+    MqlRates rates[];
+    ArraySetAsSeries(rates, false);
+    ResetLastError();
+    // Start from INDEX_LATEST_COMPLETED_BAR to fetch only COMPLETED bars, excluding the current Bar 0
+    int copied = CopyRates(symbol, tf, INDEX_LATEST_COMPLETED_BAR, count, rates); 
+    if (copied > 0) {
+      publish_rates_as_bars(symbol, tf, rates, copied);
+      PrintFormat("DataClient: Successfully copied %d confirmed bars for %s (%s)", copied, symbol, EnumToString(tf));
       return true;
     } else {
       int err = GetLastError();
@@ -125,18 +147,18 @@ protected:
     ENUM_TIMEFRAMES resolved_tf = (tf == PERIOD_CURRENT) ? _Period : tf;
     BarType bt(symbol, resolved_tf);
     string bar_topic = StringFormat("data.bars.%s.%s", symbol, EnumToString(resolved_tf));
-    string tick_topic = "data.ticks." + symbol;
+    //string tick_topic = "data.ticks." + symbol;
     
     MessageBus *bus = MessageBus::GetInstance();
     if(bus == NULL) return;
 
     // 1. Publish confirmed bars
-    int confirmed_limit = count - 1; 
-    for (int i = 0; i < confirmed_limit; i++) {
+  // Publish all retrieved bars
+    for (int i = 0; i < count; i++) {
       Bar bar = Bar::from_rates(rates[i], bt);
       bus.publish(bar_topic, new CBar(bar), 0, "DataClient", true);
     }
-    
+    /*
     // 2. Publish unconfirmed Bar 0 as a Simulated Tick for seeding
     if(count > 0) {
        int bar0_idx = count - 1;
@@ -149,6 +171,6 @@ protected:
        sim_tick.volume = rates[bar0_idx].tick_volume;
        
        bus.publish(tick_topic, new CTick(sim_tick, symbol), 0, "DataClient", true);
-    }
+    }*/
   }
 };

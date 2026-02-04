@@ -51,7 +51,7 @@ public:
       register_indicator_for_bars(bt, m_sma);
       register_indicator_for_ticks(_Symbol, m_sma);
        
-      request_bars(bt, 20); 
+      request_bars(bt, 200); 
    }
 
    virtual void on_tick(const MqlTick &tick) override { _draw_live(); }
