@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
-//|                                         NautilusCountWave.mq5 |
+//|                                         NautilusCountWave.mq5    |
 //|                                  Copyright 2026, Antigravity AI  |
 //|                                             https://google.com   |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Antigravity AI"
 #property link      "https://google.com"
-#property version   "1.00"
+#property version   "2.00"
 #property indicator_separate_window
 #property indicator_buffers 2
 #property indicator_plots   2
@@ -27,12 +27,10 @@
 input int RCI_Short_Period = 9;
 input int RCI_Long_Period = 26;
 
-#include <Nautilus/core.mqh>
-#include <Nautilus/Trader_Backfill.mqh>
-#include <Nautilus/DataClient.mqh>
-// Use existing RCI implementation
-#include <Nautilus/Indicators/OscZig/CRCIBarOnly.mqh>
-#include <Nautilus/Indicators/OscWave/CCountWaveLogic.mqh>
+#include <nautilus/core.mqh>
+#include <nautilus/Trader_Backfill.mqh>
+#include <nautilus/DataClient.mqh>
+#include <nautilus/indicators/OscWave/CCountWaveLogic.mqh>
 
 // --- Global variables ---
 Trader      *g_trader      = NULL;
@@ -45,39 +43,30 @@ double       DownTrendBuffer[];
 class CountWaveActor : public Actor
 {
 private:
-   CRCIBarOnly     *m_rci_short;
-   CRCIBarOnly     *m_rci_long;
-   CCountWaveLogic *m_logic;
+   CCountWaveLogic* m_logic;
    bool             m_init_done;
 
 public:
-   CountWaveActor(int p_short, int p_long) 
+   CountWaveActor(int short_period, int long_period) 
       : Actor("CountWave"), m_init_done(false)
    {
-      m_rci_short = new CRCIBarOnly(p_short);
-      m_rci_long  = new CRCIBarOnly(p_long);
-      m_logic     = new CCountWaveLogic();
+      m_logic = new CCountWaveLogic(short_period, long_period);
    }
    
    ~CountWaveActor() 
    { 
-      if(CheckPointer(m_rci_short) == POINTER_DYNAMIC) delete m_rci_short;
-      if(CheckPointer(m_rci_long) == POINTER_DYNAMIC) delete m_rci_long;
       if(CheckPointer(m_logic) == POINTER_DYNAMIC) delete m_logic;
    }
    
    virtual void on_start() override
    {
       subscribe_bars(_Symbol, _Period);
-      // We process manually in _update, so we don't necessarily need to register for auto-updates via register_indicator_for_bars
-      // creating a BarType just for request
       BarType bt(_Symbol, _Period);
       request_bars(bt, 1000);
    }
 
-   virtual void on_bar(const Bar &bar) override { _update(bar); }
-    virtual void on_historical_data(const Bar &bar, string sender_id = "") override { _update(bar); }
-
+   virtual void on_bar(const Bar &bar) override          { _update(bar); }
+   virtual void on_historical_data(const Bar &bar, string sender_id = "") override { _update(bar); }
 
 private:
    void _update(const Bar &bar)
@@ -88,19 +77,14 @@ private:
          m_init_done = true;
       }
 
-      // 1. Update RCI Components
-      m_rci_short.handle_bar(bar);
-      m_rci_long.handle_bar(bar);
+      // 1. Update logic (handles RCI internally)
+      m_logic.handle_bar(bar);
       
-      if (!m_rci_short.initialized() || !m_rci_long.initialized()) return;
+      if (!m_logic.initialized()) return;
 
-      // 2. Update Logic
-      double val_s = m_rci_short.value();
-      double val_l = m_rci_long.value();
-      int wave_count = m_logic.Update(val_s, val_l);
+      // 2. Get wave count and draw
+      int wave_count = m_logic.wave_count();
       
-      // 3. Draw result
-      // Logic uses Bar Close (finalized values), so we map to the bar that just closed (Open Time)
       datetime time_open = (datetime)(bar.ts_init / 1000000000LL);
       int idx = iBarShift(_Symbol, _Period, time_open, false);
       
@@ -114,11 +98,9 @@ private:
          
          if (wave_count > 0) {
             // UpTrend Session (Blue)
-            // Odd: Positive (Top), Even: Negative (Bottom)
             UpTrendBuffer[idx] = is_even ? -(double)abs_count : (double)abs_count;
          } else if (wave_count < 0) {
             // DownTrend Session (Orange)
-            // Odd: Negative (Bottom), Even: Positive (Top)
             DownTrendBuffer[idx] = is_even ? (double)abs_count : -(double)abs_count;
          }
       }
