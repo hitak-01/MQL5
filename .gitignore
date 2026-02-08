@@ -27,7 +27,7 @@ Indicators/Nautilus/*
 !Indicators/Nautilus/*.mq5
 
 !Experts/Nautilus/
-Experts/Nautilus/*
+Experts/Nautilus/*index
 !Experts/Nautilus/*.mq5
 
 !Scripts/nautilus/
