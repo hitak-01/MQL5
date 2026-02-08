@@ -9,12 +9,29 @@ experts.dat
 !Include/
 !Indicators/
 !Experts/
+!Scripts/
 
+# Global exclusion of everything inside permitted directories
 Include/*
-!Include/Nautilus/
-
 Indicators/*
-!Indicators/Nautilus/
-
 Experts/*
+Scripts/*
+
+# Specifically permit only source files (.mqh, .mq5) within Nautilus subdirectories
+!Include/Nautilus/
+Include/Nautilus/*
+!Include/Nautilus/*.mqh
+
+!Indicators/Nautilus/
+Indicators/Nautilus/*
+!Indicators/Nautilus/*.mq5
+
+!Experts/Nautilus/
+Experts/Nautilus/*
+!Experts/Nautilus/*.mq5
+
+!Scripts/nautilus/
+Scripts/nautilus/*
+!Scripts/nautilus/*.mq5
+
 !.gitignore
