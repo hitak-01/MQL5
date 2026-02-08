@@ -82,23 +82,32 @@ void ProcessTradeData(string &p[], int index)
 
    string prefix = "Hist_" + (string)index + "_";
    
-   double offset = 4 * PipValue;
-   double arrow_p = p_entry - dir * offset;
+   double offset = 6 * PipValue; 
+   
+   // 矢印と番号の基準値を設定（バーの高値・安値基準で視認性を確保）
+   int bar_shift = iBarShift(_Symbol, _Period, t_entry);
+   double bar_high = iHigh(_Symbol, _Period, bar_shift);
+   double bar_low  = iLow(_Symbol, _Period, bar_shift);
+   
+   // 基準価格を設定（SELLなら 高値と約定値の大きい方, BUYなら 安値と約定値の小さい方）
+   double base_p = (type == ORDER_TYPE_SELL) ? MathMax(bar_high, p_entry) : MathMin(bar_low, p_entry);
+   // 矢印の先端位置 (SELLなら上、BUYなら下)
+   double arrow_p = base_p - dir * offset;
 
    // インデックスを丸囲み数字として描画。位置は矢印の根本（さらに外側）
    string circle_num = GetCircledNumber(index);
-   DrawIndexLabel(prefix+"IdxLabel", circle_num, t_entry, arrow_p - dir * offset * 3.0, clrOrange);
-
-   // エントリー位置にドットを描画
-   DrawDot(prefix+"DotE", t_entry, p_entry, (type == ORDER_TYPE_BUY ? clrBlue : clrRed), "・");
+   DrawIndexLabel(prefix+"IdxLabel", circle_num, t_entry, arrow_p - dir * offset * 2.5, clrOrange);
 
    int arr_code = (type == ORDER_TYPE_BUY) ? 233 : 234;
-   // 矢印は位置をずらして描画 (BUYなら下、SELLなら上)
-   g_Arrows.Create(prefix+"Arr", t_entry, arrow_p, arr_code, (type == ORDER_TYPE_BUY ? clrBlue : clrRed));
-   ObjectSetInteger(0, g_Arrows.m_name, OBJPROP_ANCHOR, ANCHOR_CENTER);
+   // 矢印を描画 (先端を固定)
+   g_Arrows.Create(prefix+"Arr", t_entry, arrow_p, arr_code, (type == ORDER_TYPE_BUY ? clrDodgerBlue : clrRed));
+   ObjectSetInteger(0, g_Arrows.m_name, OBJPROP_ANCHOR, (type == ORDER_TYPE_BUY ? ANCHOR_TOP : ANCHOR_BOTTOM));
 
-   // イグジットはドットの代わりに「★」を描画
-   DrawDot(prefix+"ExitStar", t_exit, p_exit, clrOrange, "★");
+   // イグジットは「★」を描画
+   DrawDot(prefix+"ExitStar", t_exit, p_exit, clrOrange, "★",15);
+
+   // エントリー位置にドットを描画 (最前面)
+   DrawDot(prefix+"DotE", t_entry, p_entry, (type == ORDER_TYPE_BUY ? clrDodgerBlue : clrRed), "・");
 
    if(ObjectCreate(0, prefix+"Trend", OBJ_TREND, 0, t_entry, p_entry, t_exit, p_exit)) {
       ObjectSetInteger(0, prefix+"Trend", OBJPROP_COLOR, clrPink);
@@ -109,29 +118,45 @@ void ProcessTradeData(string &p[], int index)
    DrawVLine(prefix+"V1", t_entry, clrOrangeRed);
    DrawVLine(prefix+"V2", t_exit, clrGray);
 
-   double gap = 20 * _Point;
-   DrawLabel(prefix+"M", "(" + DoubleToString(val_b, 1) + "P)", t_exit, p_exit + gap, ColorMFE);
-   DrawLabel(prefix+"P", DoubleToString(val_a, 1) + "P", t_exit, p_exit, ColorProfit);
-   DrawLabel(prefix+"A", "(" + DoubleToString(val_c, 1) + "P)", t_exit, p_exit - gap, ColorMAE);
+   // イグジットの足の高値・安値を取得
+   int exit_shift = iBarShift(_Symbol, _Period, t_exit);
+   double exit_high = iHigh(_Symbol, _Period, exit_shift);
+   double exit_low  = iLow(_Symbol, _Period, exit_shift);
+
+   // テキストラベル（Pips等）の基準価格 (BUYイグジットなら高値、SELLなら安値基準)
+   double text_base_p = (type == ORDER_TYPE_BUY) ? exit_high : exit_low;
+   double text_dir = (type == ORDER_TYPE_BUY) ? 1.0 : -1.0;
+   double text_offset = 5 * PipValue; // PipValue基準で一定の隙間を作る
+
+   DrawLabel(prefix+"M", "(" + DoubleToString(val_b, 1) + "P)", t_exit, text_base_p + text_dir * text_offset * 3, ColorMFE);
+   DrawLabel(prefix+"P", DoubleToString(val_a, 1) + "P", t_exit, text_base_p + text_dir * text_offset * 2, ColorProfit);
+   DrawLabel(prefix+"A", "(" + DoubleToString(val_c, 1) + "P)", t_exit, text_base_p + text_dir * text_offset, ColorMAE);
   }
 //--
 
-void DrawDot(string name, datetime t, double p, color clr, string symbol="・")
+void DrawDot(string name, datetime t, double p,color clr, string symbol="・",int size=20)
   {
-   ObjectCreate(0, name, OBJ_TEXT, 0, t, p);
-   ObjectSetString(0, name, OBJPROP_TEXT, symbol);
-   ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
-   ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 14);
-   ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_CENTER);
+   if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
+   if(ObjectCreate(0, name, OBJ_TEXT, 0, t, p)) {
+      ObjectSetString(0, name, OBJPROP_TEXT, symbol);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size);
+      ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_CENTER);
+      ObjectSetInteger(0, name, OBJPROP_BACK, false);
+      ObjectSetInteger(0, name, OBJPROP_ZORDER, 10);
+   }
   }
 
 void DrawIndexLabel(string name, string txt, datetime t, double p, color clr)
   {
-   ObjectCreate(0, name, OBJ_TEXT, 0, t, p);
-   ObjectSetString(0, name, OBJPROP_TEXT, txt);
-   ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
-   ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 42);
-   ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_CENTER);
+   if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
+   if(ObjectCreate(0, name, OBJ_TEXT, 0, t, p)) {
+      ObjectSetString(0, name, OBJPROP_TEXT, txt);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 18); 
+      ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_CENTER);
+      ObjectSetInteger(0, name, OBJPROP_ZORDER, 20);
+   }
   }
 
 string GetCircledNumber(int n)
@@ -150,12 +175,15 @@ datetime SnapToBar(datetime time)
 
 void DrawLabel(string name, string txt, datetime t, double p, color clr)
   {
-   ObjectCreate(0, name, OBJ_TEXT, 0, t, p);
-   ObjectSetString(0, name, OBJPROP_TEXT, txt);
-   ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
-   ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 9);
-   ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_LEFT);
-   ObjectSetInteger(0, name, OBJPROP_XOFFSET, 12);
+   if(ObjectFind(0, name) >= 0) ObjectDelete(0, name); // 更新を確実にする
+   if(ObjectCreate(0, name, OBJ_TEXT, 0, t, p)) {
+      ObjectSetString(0, name, OBJPROP_TEXT, txt);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 9);
+      ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_LEFT);
+      ObjectSetInteger(0, name, OBJPROP_XOFFSET, 12);
+      ObjectSetInteger(0, name, OBJPROP_ZORDER, 15); // 前面に表示
+   }
   }
 
 void DrawVLine(string name, datetime t, color clr)
