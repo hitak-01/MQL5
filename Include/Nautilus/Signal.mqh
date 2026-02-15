@@ -49,7 +49,7 @@ public:
    /**
     * Handles bar close. Updates all dependencies first, then runs signal logic.
     */
-   virtual void      handle_bar(const Bar &bar) override
+   void      handle_bar(const Bar &bar) override
    {
       // 1. Update all dependency indicators
       for(int i=0; i<m_dependencies.Total(); i++)
@@ -57,7 +57,7 @@ public:
          CIndicator *ind = (CIndicator*)m_dependencies.At(i);
          ind.handle_bar(bar);
       }
-
+ on_bar(bar);
       // 2. Process Signal Logic
       m_signal = 0;
       if(isUpSignal(bar))
@@ -69,6 +69,8 @@ public:
          m_signal = -1;
       }
    }
+
+   virtual void      on_bar(const Bar &bar) {}
 
    // --- Virtual Signal Conditions (Override these) ---
    virtual bool      isUpSignal(const Bar &bar) { return false; }
