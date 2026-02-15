@@ -27,12 +27,19 @@ public:
     * コンストラクタ
     * @param period  SMAの期間
     */
-   CMATrendSignal(int period) : m_prev_ma(0)
+   CMATrendSignal(int period) : m_prev_ma(0), m_current_ma(0)
    {
       m_ma = new CSMA(period);
       // NautilusのSignalクラスに依存関係を登録
       // FreeMode(true)により、デストラクタで自動的に削除される
       add_dependency(m_ma);
+   }
+
+   virtual void reset() override
+   {
+      CSignal::reset();
+      m_prev_ma = 0;
+      m_current_ma = 0;
    }
 
    /**
