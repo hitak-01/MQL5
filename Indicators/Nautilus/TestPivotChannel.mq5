@@ -106,9 +106,7 @@ private:
       int idx = iBarShift(_Symbol, _Period, bar_time, false);
       if(idx < 0 || idx >= ArraySize(PPBuffer)) return;
 
-      // Debug only for the first bar of a new day to check transition
-      if(bar_time % 86400 == 0)
-         PrintFormat("TestPivotChannel: Drawing for %s, Found PP=%.5f", TimeToString(bar_time), levels.pp);
+
 
       PPBuffer[idx] = levels.pp;
       R1Buffer[idx] = levels.r1;

@@ -9,7 +9,7 @@
 
 #include "../core.mqh"
 
-#define PIVOT_MAX_HISTORY 100
+#define PIVOT_MAX_HISTORY 10
 
 /**
  * PivotLevels
@@ -118,7 +118,6 @@ public:
       
       add_pivot(day_start, levels);
       m_initialized = true;
-      PrintFormat("PivotChannel: Stored pivot key=%s, PP=%.5f", TimeToString(day_start), levels.pp);
    }
 
    virtual void handle_tick(const MqlTick &tick) override {}
