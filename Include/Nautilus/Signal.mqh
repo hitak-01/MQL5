@@ -186,6 +186,28 @@ public:
       }
       return has_symmetry;
    }
+   virtual bool has_inputs() const override
+   {
+      if(m_conditions.Total() == 0) return false;
+      for(int i = 0; i < m_conditions.Total(); i++)
+      {
+         CSignalCondition *c = (CSignalCondition*)m_conditions.At(i);
+         if(!c.sig.has_inputs()) return false;
+      }
+      return true;
+   }
+
+   virtual bool initialized() const override
+   {
+      if(m_conditions.Total() == 0) return false;
+      for(int i = 0; i < m_conditions.Total(); i++)
+      {
+         CSignalCondition *c = (CSignalCondition*)m_conditions.At(i);
+         if(!c.sig.initialized()) return false;
+      }
+      return true;
+   }
 };
+
 //+------------------------------------------------------------------+
 #endif
