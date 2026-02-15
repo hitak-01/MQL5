@@ -83,18 +83,17 @@ public:
 
    /**
     * handle_bar
-    * When receiving a DAILY bar, calculate pivot levels for the NEXT day.
+    * When receiving a DAILY bar, calculate pivot levels.
+    * Stored by the bar's own date; lookup finds the most recent entry
+    * strictly before the target day (handles weekend gaps).
     */
    virtual void handle_bar(const Bar &bar) override
    {
       m_has_inputs = true;
       
-      // Calculate the day this bar represents
+      // Store by this bar's own day
       datetime bar_time = (datetime)(bar.ts_event / 1000000000LL);
       datetime day_start = bar_time - (bar_time % PeriodSeconds(PERIOD_D1));
-      
-      // This bar's data will be used for NEXT day's pivots
-      datetime next_day_start = day_start + PeriodSeconds(PERIOD_D1);
       
       PivotLevels levels;
       levels.pp = (bar.high + bar.low + bar.close) / 3.0;
@@ -107,7 +106,7 @@ public:
       levels.m3 = (levels.r1 + levels.pp) / 2.0;
       levels.m4 = (levels.r1 + levels.r2) / 2.0;
       
-      add_pivot(next_day_start, levels);
+      add_pivot(day_start, levels);
       m_initialized = true;
    }
 
@@ -116,19 +115,29 @@ public:
    /**
     * get_levels_for_time
     * Returns pivot levels for the day containing the given time.
-    * Data must be populated via handle_bar (from request_bars).
+    * Finds the most recent daily bar BEFORE the target day.
+    * This handles weekend gaps (Fri→Mon) correctly.
     */
    bool get_levels_for_time(datetime time, PivotLevels &out_levels)
    {
       datetime day_start = time - (time % PeriodSeconds(PERIOD_D1));
       
+      // Find the most recent entry strictly before day_start
+      datetime best_time = 0;
+      int best_idx = -1;
       for(int i = 0; i < m_history_count; i++)
       {
-         if(m_history[i].day_time == day_start)
+         if(m_history[i].day_time < day_start && m_history[i].day_time > best_time)
          {
-            out_levels = m_history[i].levels;
-            return true;
+            best_time = m_history[i].day_time;
+            best_idx = i;
          }
+      }
+      
+      if(best_idx >= 0)
+      {
+         out_levels = m_history[best_idx].levels;
+         return true;
       }
       return false;
    }
