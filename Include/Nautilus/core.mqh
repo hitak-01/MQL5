@@ -365,9 +365,9 @@ public:
    // --- Common Properties (Must be const for Visualizer access) ---
    
    virtual void      reset() = 0;
-   virtual bool      has_inputs() const = 0;
+   virtual bool      has_inputs() const{return false;};
    virtual bool      initialized() const = 0;
-   virtual string    name() const = 0;
-   virtual double    value() const = 0;
+   virtual string    name() const{return "no_name";};
+   virtual double    value()const{return 0;};
 };
 //+------------------------------------------------------------------+
