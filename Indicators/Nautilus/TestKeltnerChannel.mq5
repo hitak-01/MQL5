@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Antigravity AI"
 #property link      "https://google.com"
-#property version   "1.02"
+#property version   "1.03"
 #property indicator_chart_window
 #property indicator_buffers 3
 #property indicator_plots   3
@@ -70,14 +70,11 @@ public:
    virtual void on_start() override
    {
       subscribe_bars(_Symbol, _Period);
-      
       BarType bt(_Symbol, _Period);
       register_indicator_for_bars(bt, m_kc);
-      
-      request_bars(bt, 100);
+      request_bars(bt, 100); 
    }
 
-   virtual void on_tick(const MqlTick &tick) override { }
    virtual void on_bar(const Bar &bar) override { _draw_historical(bar); }
    virtual void on_historical_data(const Bar &bar, string sender_id = "") override { _draw_historical(bar); }
 
@@ -87,20 +84,15 @@ private:
       if (m_kc.initialized())
       {
          datetime time_sec = (datetime)(bar.ts_event / 1000000000LL);
-         _draw_at_time(time_sec, m_kc.upper(), m_kc.middle(), m_kc.lower());
-      }
-   }
+         int idx = iBarShift(_Symbol, _Period, time_sec, false);
+         int buf_size = ArraySize(MiddleBuffer);
 
-   void _draw_at_time(datetime time_sec, double u, double m, double l)
-   {
-      int idx = iBarShift(_Symbol, _Period, time_sec, false);
-      int buf_size = ArraySize(MiddleBuffer);
-
-      if(idx >= 0 && idx < buf_size)
-      {
-         UpperBuffer[idx]  = u;
-         MiddleBuffer[idx] = m;
-         LowerBuffer[idx]  = l;
+         if(idx >= 0 && idx < buf_size)
+         {
+            UpperBuffer[idx]  = m_kc.upper();
+            MiddleBuffer[idx] = m_kc.middle();
+            LowerBuffer[idx]  = m_kc.lower();
+         }
       }
    }
 };
@@ -109,6 +101,8 @@ KeltnerChannelStrategy *g_actor = NULL;
 
 int OnInit()
 {
+   IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
+
    SetIndexBuffer(0, UpperBuffer, INDICATOR_DATA);
    SetIndexBuffer(1, MiddleBuffer, INDICATOR_DATA);
    SetIndexBuffer(2, LowerBuffer, INDICATOR_DATA);
@@ -128,8 +122,8 @@ int OnInit()
 
 void OnDeinit(const int reason)
 {
-   if(g_trader != NULL) { delete g_trader; g_trader = NULL; }
-   if(g_data_client != NULL) { delete g_data_client; g_data_client = NULL; }
+   if(CheckPointer(g_trader) != POINTER_INVALID) { delete g_trader; g_trader = NULL; }
+   if(CheckPointer(g_data_client) != POINTER_INVALID) { delete g_data_client; g_data_client = NULL; }
    MessageBus::ReleaseInstance();
 }
 
