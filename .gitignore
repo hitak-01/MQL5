@@ -1,6 +1,7 @@
 # MetaTrader 5 GitIgnore
 *.ex5
 *.ex4
+*.log
 Logs/
 experts.dat
 
@@ -17,21 +18,25 @@ Indicators/*
 Experts/*
 Scripts/*
 
-# Specifically permit only source files (.mqh, .mq5) within Nautilus subdirectories
-!Include/Nautilus/
-Include/Nautilus/*
-!Include/Nautilus/*.mqh
+# Specifically permit only source files (.mqh, .mq5) within project subdirectories
+!Include/nautilus/
+!Include/nautilus/**/
+!Include/nautilus/**/*.mqh
 
-!Indicators/Nautilus/
-Indicators/Nautilus/*
-!Indicators/Nautilus/*.mq5
+!Include/MQLBasic/
+!Include/MQLBasic/**/
+!Include/MQLBasic/**/*.mqh
 
-!Experts/Nautilus/
-Experts/Nautilus/*index
-!Experts/Nautilus/*.mq5
+!Indicators/nautilus/
+!Indicators/nautilus/**/
+!Indicators/nautilus/**/*.mq5
 
-!Scripts/nautilus/
-Scripts/nautilus/*
-!Scripts/nautilus/*.mq5
+!Indicators/Test/
+!Indicators/Test/**/
+!Indicators/Test/**/*.mq5
+
+!Experts/nautilus/
+!Experts/nautilus/**/
+!Experts/nautilus/**/*.mq5
 
 !.gitignore
