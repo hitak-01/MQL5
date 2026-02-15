@@ -68,7 +68,8 @@ public:
       {
          m_signal = -1;
       }
-   }
+   }//
+   
 
    virtual void      on_bar(const Bar &bar) {}
 
