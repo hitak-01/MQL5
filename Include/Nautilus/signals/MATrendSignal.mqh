@@ -20,6 +20,7 @@ class CMATrendSignal : public CSignal
 private:
    CIndicator*       m_ma;           // 依存するMAインジケータ
    double            m_prev_ma;      // 1本前のMA値
+    double            m_current_ma; 
 
 public:
    /**
@@ -41,10 +42,11 @@ public:
    virtual void      on_bar(const Bar &bar) override
    {
       // 1. 更新前の値を「前回の値」として保持
-      m_prev_ma = m_ma.value();
+        m_prev_ma = m_current_ma;
+      m_current_ma= m_ma.value();
+   
 
-      // 2. 指標を更新 (親クラスのhandle_barを呼ぶことでadd_dependencyした指標が更新される)
-      CSignal::handle_bar(bar);
+
    }
 
    /**
