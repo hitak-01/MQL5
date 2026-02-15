@@ -59,11 +59,21 @@ private:
       }
       
       // Add new entry
+      // Add new entry
       if(m_history_count < PIVOT_MAX_HISTORY)
       {
          m_history[m_history_count].day_time = day_time;
          m_history[m_history_count].levels = levels;
          m_history_count++;
+      }
+      else
+      {
+         // History full, shift left to make space (FIFO)
+         for(int k = 0; k < m_history_count - 1; k++)
+            m_history[k] = m_history[k+1];
+            
+         m_history[m_history_count - 1].day_time = day_time;
+         m_history[m_history_count - 1].levels = levels;
       }
    }
 
@@ -108,6 +118,7 @@ public:
       
       add_pivot(day_start, levels);
       m_initialized = true;
+      PrintFormat("PivotChannel: Stored pivot key=%s, PP=%.5f", TimeToString(day_start), levels.pp);
    }
 
    virtual void handle_tick(const MqlTick &tick) override {}

@@ -5,12 +5,11 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Antigravity AI"
 #property link      "https://google.com"
-#property version   "1.10"
+#property version   "3.00"
 #property indicator_chart_window
 #property indicator_buffers 9
 #property indicator_plots   5
 
-//--- plot Levels
 #property indicator_label1  "PP"
 #property indicator_type1   DRAW_LINE
 #property indicator_color1  clrBlue
@@ -53,7 +52,6 @@ DataClient  *g_data_client = NULL;
 double PPBuffer[], R1Buffer[], R2Buffer[], S1Buffer[], S2Buffer[];
 double M1Buffer[], M2Buffer[], M3Buffer[], M4Buffer[];
 
-// --- Pivot Channel Actor ---
 class PivotChannelStrategy : public Actor
 {
 private:
@@ -73,66 +71,54 @@ public:
    
    virtual void on_start() override
    {
-      // Subscribe to daily bars to calculate pivots
       subscribe_bars(m_daily_bt.symbol, (ENUM_TIMEFRAMES)m_daily_bt.timeframe);
       register_indicator_for_bars(m_daily_bt, m_pivot);
-      
-      // Subscribe to current timeframe for drawing
       subscribe_bars(_Symbol, _Period);
       
-      // Request enough daily history to cover all visible intraday bars
       request_bars(m_daily_bt, 100);
-      
-      // Also request current timeframe history for backfill
       BarType current_bt(_Symbol, _Period);
       request_bars(current_bt, 5000);
    }
 
    virtual void on_bar(const Bar &bar) override
    {
-      // When current timeframe bar arrives, draw it
-      _draw_bar(bar);
+      // Only draw intraday bars
+      if(bar.bar_type.timeframe == _Period)
+         _write_buffer(bar);
    }
 
    virtual void on_historical_data(const Bar &bar, string sender_id = "") override
    {
-      // Draw historical bars from current timeframe
       if(bar.bar_type.timeframe == _Period)
-      {
-         _draw_bar(bar);
-      }
+         _write_buffer(bar);
    }
 
 private:
-   void _draw_bar(const Bar &bar)
+   void _write_buffer(const Bar &bar)
    {
       if(!m_pivot.initialized()) return;
 
       datetime bar_time = (datetime)(bar.ts_event / 1000000000LL);
       PivotLevels levels;
       
-      if(m_pivot.get_levels_for_time(bar_time, levels))
-      {
-         int idx = iBarShift(_Symbol, _Period, bar_time, false);
-         int buf_size = ArraySize(PPBuffer);
-         
-         if(idx >= 0 && idx < buf_size)
-         {
-            PPBuffer[idx] = levels.pp;
-            R1Buffer[idx] = levels.r1;
-            R2Buffer[idx] = levels.r2;
-            S1Buffer[idx] = levels.s1;
-            S2Buffer[idx] = levels.s2;
-            
-            if(InpShowMLevels)
-            {
-               M1Buffer[idx] = levels.m1;
-               M2Buffer[idx] = levels.m2;
-               M3Buffer[idx] = levels.m3;
-               M4Buffer[idx] = levels.m4;
-            }
-         }
-      }
+      if(!m_pivot.get_levels_for_time(bar_time, levels)) return;
+
+      int idx = iBarShift(_Symbol, _Period, bar_time, false);
+      if(idx < 0 || idx >= ArraySize(PPBuffer)) return;
+
+      // Debug only for the first bar of a new day to check transition
+      if(bar_time % 86400 == 0)
+         PrintFormat("TestPivotChannel: Drawing for %s, Found PP=%.5f", TimeToString(bar_time), levels.pp);
+
+      PPBuffer[idx] = levels.pp;
+      R1Buffer[idx] = levels.r1;
+      R2Buffer[idx] = levels.r2;
+      S1Buffer[idx] = levels.s1;
+      S2Buffer[idx] = levels.s2;
+      M1Buffer[idx] = levels.m1;
+      M2Buffer[idx] = levels.m2;
+      M3Buffer[idx] = levels.m3;
+      M4Buffer[idx] = levels.m4;
    }
 };
 
@@ -180,6 +166,7 @@ int OnInit()
    }
 
    g_trader = new Trader();
+   g_trader.add_bar_type(PERIOD_D1);
    g_data_client = new DataClient(); 
    g_actor = new PivotChannelStrategy(); 
    g_trader.add_actor(g_actor); 
