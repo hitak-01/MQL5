@@ -91,5 +91,98 @@ public:
    // - has_inputs()
    // - initialized()
 };
+
+//+------------------------------------------------------------------+
+//| Helper for Combined Signal                                       |
+//+------------------------------------------------------------------+
+class CSignalCondition : public CObject
+{
+public:
+   CSignal *sig;
+   int      expected;   // Target value for 'Up' direction or Filter match
+   bool     is_filter;
+   
+   CSignalCondition(CSignal *s, int e, bool f) 
+      : sig(s), expected(e), is_filter(f) {}
+};
+
+//+------------------------------------------------------------------+
+//| Combined Signal (Aggregator)                                     |
+//+------------------------------------------------------------------+
+class CCombinedSignal : public CSignal
+{
+protected:
+   CArrayObj m_conditions;
+
+public:
+   CCombinedSignal() { m_conditions.FreeMode(true); }
+   virtual ~CCombinedSignal() { m_conditions.Clear(); }
+
+   /**
+    * Add a filter signal. 
+    * The signal MUST match the expected value (0, 1, -1) for both directions.
+    */
+   void addFilterSignal(CSignal *sig, int expected)
+   {
+      add_dependency(sig);
+      m_conditions.Add(new CSignalCondition(sig, expected, true));
+   }
+
+   /**
+    * Add a symmetry signal.
+    * expected: What value do we expect from this signal when looking for an 'UP' move?
+    * 1: Expect 1 for up, -1: Expect -1 for up (Inverted).
+    */
+   void addSymmetrySignal(CSignal *sig, int expected = 1)
+   {
+      add_dependency(sig);
+      m_conditions.Add(new CSignalCondition(sig, expected, false));
+   }
+
+   virtual bool isUpSignal(const Bar &bar) override
+   {
+      if(m_conditions.Total() == 0) return false;
+      bool has_symmetry = false;
+
+      for(int i = 0; i < m_conditions.Total(); i++)
+      {
+         CSignalCondition *c = (CSignalCondition*)m_conditions.At(i);
+         if(c.is_filter)
+         {
+            if((int)c.sig.value() != c.expected) return false;
+         }
+         else
+         {
+            has_symmetry = true;
+            // Up search: value must match the defined 'expected'
+            if((int)c.sig.value() != c.expected) return false;
+         }
+      }
+      return has_symmetry;
+   }
+
+   virtual bool isDownSignal(const Bar &bar) override
+   {
+      if(m_conditions.Total() == 0) return false;
+      bool has_symmetry = false;
+
+      for(int i = 0; i < m_conditions.Total(); i++)
+      {
+         CSignalCondition *c = (CSignalCondition*)m_conditions.At(i);
+         if(c.is_filter)
+         {
+            // Filters are direction-agnostic
+            if((int)c.sig.value() != c.expected) return false;
+         }
+         else
+         {
+            has_symmetry = true;
+            // Down search: value must match the polar opposite of 'expected'
+            if((int)c.sig.value() != -c.expected) return false;
+         }
+      }
+      return has_symmetry;
+   }
+};
 //+------------------------------------------------------------------+
 #endif
