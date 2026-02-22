@@ -8,7 +8,7 @@
 
 /**
  * CRCINormalTurn
- * 内部で短期・長期のRCIZigZagを管理し、両者が過熱圏で反転したことを検知する。
+ * 内部で短期・長期のRCIZigZagを管理し、両者の反転幅とタイミングからパターンを検知する。
  */
 class CRCINormalTurn : public CIndicator
 {
@@ -19,18 +19,23 @@ private:
    CDequeObj*       m_long_history;
    CDequeObj*       m_short_history;
    
+   double           m_long_zig_min_range; // 長期ZigZagの最低移動幅
+   double           m_long_cur_level;     // 今回の長期Zig点（山・谷）が到達すべきレベル
+   double           m_long_last_level;    // 前回の長期Zig点（山・谷）が到達していたべきレベル
+   
    double           m_last_val;
    int              m_hit_dir; 
    bool             m_hit;
    bool             m_init;
 
 public:
-   // 短期・長期それぞれの反転感度(Threshold)で初期化
-   CRCINormalTurn(int lp, int sp, double short_zig_threshold, double long_zig_threshold, double u, double lo) 
-      : m_hit(false), m_init(false), m_last_val(EMPTY_VALUE), m_hit_dir(0)
+   // 短期の設定（レベルチェック）を削除し、長期の最新点と前回点のレベル設定を追加
+   CRCINormalTurn(int lp, int sp, double short_zig_t, double long_zig_t, double long_zig_r, double long_cur_l, double long_last_l, double u, double lo) 
+      : m_hit(false), m_init(false), m_last_val(EMPTY_VALUE), m_hit_dir(0), 
+        m_long_zig_min_range(long_zig_r), m_long_cur_level(long_cur_l), m_long_last_level(long_last_l)
    {
-      m_long = new CRCILimitZigZag(lp, long_zig_threshold, u, lo);
-      m_short = new CRCILimitZigZag(sp, short_zig_threshold, u, lo);
+      m_long = new CRCILimitZigZag(lp, long_zig_t, u, lo);
+      m_short = new CRCILimitZigZag(sp, short_zig_t, u, lo);
       m_long_history = new CDequeObj(10);
       m_short_history = new CDequeObj(20);
    }
@@ -62,13 +67,13 @@ public:
       if(!m_long.initialized() || !m_short.initialized()) return;
       m_init = true;
 
-      // 1. 短期のZigZag反転（確定山・谷）を履歴に保存
+      // 1. 短期の反転（確定点）を履歴に保存
       if (m_short.new_peak_occurred())
       {
          m_short_history.Push(new CRCIZigEvent(m_short.last_peak_time(), m_short.last_peak_value(), m_short.reversal_event().new_direction));
       }
 
-      // 2. 長期のZigZag反転（確定山・谷）が発生した瞬間に判定
+      // 2. 長期の反転（確定点）確定時に判定
       if (m_long.new_peak_occurred()) 
       {
          double long_zig_val = m_long.last_peak_value();
@@ -77,52 +82,43 @@ public:
          CRCIZigEvent* last_lh = (CRCIZigEvent*)m_long_history.First();
          datetime start_ts = (last_lh != NULL) ? last_lh.ts : 0;
 
-         // A. 底での判定：長期が -80 以下の谷を確定させた
-         if (long_zig_dir == 1 && long_zig_val <= -80.0) 
+         double dist = (last_lh != NULL) ? MathAbs(long_zig_val - last_lh.val) : 0;
+
+         // A. 底での判定
+         // 条件：上昇反転(1) 且つ 今回の谷が指定レベル以下 且つ 前回の山が指定レベル以上 且つ 移動幅が十分
+         if (long_zig_dir == 1 && long_zig_val <= -m_long_cur_level && 
+             last_lh != NULL && last_lh.val >= m_long_last_level && dist >= m_long_zig_min_range) 
          {
             int count = 0;
             int last_s_dir = 0;
-            double last_s_val = 0;
-            
             for(int i = 0; i < m_short_history.Total(); i++)
             {
                CRCIZigEvent* sev = (CRCIZigEvent*)m_short_history.At(i);
-               if(sev.ts > start_ts) { 
-                  count++; 
-                  last_s_dir = sev.dir; 
-                  last_s_val = sev.val; 
-               }
+               if(sev.ts > start_ts) { count++; last_s_dir = sev.dir; }
                else break;
             }
-
-            // 短期の直近反転も「上向き(1)」かつ「-80以下」の谷であること
-            if(count == 1 && last_s_dir == 1 && last_s_val <= -80.0) 
+            // 短期のレベルチェックは行わず、回数と方向のみチェック
+            if(count == 1 && last_s_dir == 1) 
             {
                m_hit = true;
                m_last_val = long_zig_val;
                m_hit_dir = 1;
             }
          }
-         // B. 天井での判定：長期が 80 以上の山を確定させた
-         else if (long_zig_dir == -1 && long_zig_val >= 80.0)
+         // B. 天井での判定
+         // 条件：下降反転(-1) 且つ 今回の山が指定レベル以上 且つ 前回の谷が指定レベル以下 且つ 移動幅が十分
+         else if (long_zig_dir == -1 && long_zig_val >= m_long_cur_level && 
+                  last_lh != NULL && last_lh.val <= -m_long_last_level && dist >= m_long_zig_min_range)
          {
             int count = 0;
             int last_s_dir = 0;
-            double last_s_val = 0;
-            
             for(int i = 0; i < m_short_history.Total(); i++)
             {
                CRCIZigEvent* sev = (CRCIZigEvent*)m_short_history.At(i);
-               if(sev.ts > start_ts) { 
-                  count++; 
-                  last_s_dir = sev.dir; 
-                  last_s_val = sev.val; 
-               }
+               if(sev.ts > start_ts) { count++; last_s_dir = sev.dir; }
                else break;
             }
-
-            // 短期の直近反転も「下向き(-1)」かつ「80以上」の山であること
-            if(count == 1 && last_s_dir == -1 && last_s_val >= 80.0)
+            if(count == 1 && last_s_dir == -1)
             {
                m_hit = true;
                m_last_val = long_zig_val;
@@ -130,7 +126,6 @@ public:
             }
          }
          
-         // 今回の長期確定ポイントを履歴に保存
          m_long_history.Push(new CRCIZigEvent(m_long.last_peak_time(), long_zig_val, long_zig_dir));
       }
    }
