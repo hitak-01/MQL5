@@ -8,7 +8,7 @@
 
 /**
  * CRCIDoubleTurn
- * 内部で短期・長期のRCIZigZagを管理し、長期の1周期内に短期が2回反転するパターンを検知する。
+ * 内部で短期・長期のRCIZigZagを管理し、長期の1周期内に短期が2回または3回反転するパターンを検知する。
  */
 class CRCIDoubleTurn : public CIndicator
 {
@@ -25,12 +25,12 @@ private:
    
    double           m_last_val;
    int              m_hit_dir; 
-   bool             m_hit;
+   int              m_hit_type;           // 0:なし, 2:Count2, 3:Count3
    bool             m_init;
 
 public:
    CRCIDoubleTurn(int lp, int sp, double short_zig_t, double long_zig_t, double long_zig_r, double long_cur_l, double long_last_l, double u, double lo) 
-      : m_hit(false), m_init(false), m_last_val(EMPTY_VALUE), m_hit_dir(0), 
+      : m_hit_type(0), m_init(false), m_last_val(EMPTY_VALUE), m_hit_dir(0), 
         m_long_zig_min_range(long_zig_r), m_long_cur_level(long_cur_l), m_long_last_level(long_last_l)
    {
       m_long = new CRCILimitZigZag(lp, long_zig_t, u, lo);
@@ -53,26 +53,24 @@ public:
       m_short.reset();
       m_long_history.Clear();
       m_short_history.Clear();
-      m_hit = false;
+      m_hit_type = 0;
       m_hit_dir = 0;
    }
 
    virtual void handle_bar(const Bar &bar) override
    {
-      m_hit = false;
+      m_hit_type = 0;
       m_long.handle_bar(bar);
       m_short.handle_bar(bar);
       
       if(!m_long.initialized() || !m_short.initialized()) return;
       m_init = true;
 
-      // 1. 短期の反転（確定点）を履歴に保存
       if (m_short.new_peak_occurred())
       {
          m_short_history.Push(new CRCIZigEvent(m_short.last_peak_time(), m_short.last_peak_value(), m_short.reversal_event().new_direction));
       }
 
-      // 2. 長期の反転（確定点）確定時に判定
       if (m_long.new_peak_occurred()) 
       {
          double long_zig_val = m_long.last_peak_value();
@@ -92,14 +90,18 @@ public:
             for(int i = 0; i < m_short_history.Total(); i++)
             {
                CRCIZigEvent* sev = (CRCIZigEvent*)m_short_history.At(i);
-               if(sev.ts > start_ts) { count++; last_s_dir = sev.dir; }
+               if(sev.ts > start_ts) { 
+                  count++; 
+                  if(count == 1) last_s_dir = sev.dir; 
+               }
                else break;
             }
-            // 短期が「2回且つ逆方向」または「3回且つ順方向」であることを条件とする
-            bool count_ok = (count == 2 && last_s_dir == -1) || (count == 3 && last_s_dir == 1);
-            if(count_ok) 
+            
+            if (count == 2 && last_s_dir == -1) m_hit_type = 2;
+            else if (count == 3 && last_s_dir == 1)  m_hit_type = 3;
+
+            if(m_hit_type > 0) 
             {
-               m_hit = true;
                m_last_val = long_zig_val;
                m_hit_dir = 1;
             }
@@ -113,14 +115,18 @@ public:
             for(int i = 0; i < m_short_history.Total(); i++)
             {
                CRCIZigEvent* sev = (CRCIZigEvent*)m_short_history.At(i);
-               if(sev.ts > start_ts) { count++; last_s_dir = sev.dir; }
+               if(sev.ts > start_ts) { 
+                  count++; 
+                  if(count == 1) last_s_dir = sev.dir; 
+               }
                else break;
             }
-            // 短期が「2回且つ逆方向」または「3回且つ順方向」であることを条件とする
-            bool count_ok = (count == 2 && last_s_dir == 1) || (count == 3 && last_s_dir == -1);
-            if(count_ok)
+
+            if (count == 2 && last_s_dir == 1) m_hit_type = 2;
+            else if (count == 3 && last_s_dir == -1) m_hit_type = 3;
+
+            if(m_hit_type > 0)
             {
-               m_hit = true;
                m_last_val = long_zig_val;
                m_hit_dir = -1;
             }
@@ -133,9 +139,13 @@ public:
    double v_long()  const { return m_long.value(); }
    double v_short() const { return m_short.value(); }
    int    last_dir() const { return m_hit_dir; }
+   int    hit_type() const { return m_hit_type; } // ヒットしたカウント(2 or 3)を返す
+
+   ReversalEvent long_rev()  const { return m_long.reversal_event(); }
+   ReversalEvent short_rev() const { return m_short.reversal_event(); }
 
    virtual bool   initialized() const override { return m_init; }
-   virtual double value()       const override { return m_hit ? m_last_val : EMPTY_VALUE; }
+   virtual double value()       const override { return (m_hit_type > 0) ? m_last_val : EMPTY_VALUE; }
    virtual string name()        const override { return "DoubleTurn"; }
 };
 

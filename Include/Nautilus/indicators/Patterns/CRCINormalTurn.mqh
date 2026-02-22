@@ -94,7 +94,10 @@ public:
             for(int i = 0; i < m_short_history.Total(); i++)
             {
                CRCIZigEvent* sev = (CRCIZigEvent*)m_short_history.At(i);
-               if(sev.ts > start_ts) { count++; last_s_dir = sev.dir; }
+               if(sev.ts > start_ts) { 
+                  count++; 
+                  if(count == 1) last_s_dir = sev.dir; 
+               }
                else break;
             }
             // 短期のレベルチェックは行わず、回数と方向のみチェック
@@ -115,7 +118,10 @@ public:
             for(int i = 0; i < m_short_history.Total(); i++)
             {
                CRCIZigEvent* sev = (CRCIZigEvent*)m_short_history.At(i);
-               if(sev.ts > start_ts) { count++; last_s_dir = sev.dir; }
+               if(sev.ts > start_ts) { 
+                  count++; 
+                  if(count == 1) last_s_dir = sev.dir; 
+               }
                else break;
             }
             if(count == 1 && last_s_dir == -1)
@@ -133,6 +139,10 @@ public:
    double v_long()  const { return m_long.value(); }
    double v_short() const { return m_short.value(); }
    int    last_dir() const { return m_hit_dir; }
+   
+   // 可視化用の反転イベント取得アクセサ
+   ReversalEvent long_rev()  const { return m_long.reversal_event(); }
+   ReversalEvent short_rev() const { return m_short.reversal_event(); }
 
    virtual bool   initialized() const override { return m_init; }
    virtual double value()       const override { return m_hit ? m_last_val : EMPTY_VALUE; }
