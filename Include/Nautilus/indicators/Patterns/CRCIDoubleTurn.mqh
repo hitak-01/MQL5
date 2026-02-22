@@ -95,8 +95,9 @@ public:
                if(sev.ts > start_ts) { count++; last_s_dir = sev.dir; }
                else break;
             }
-            // 短期が「2回」反転し、最新が上向き(1)であることを条件とする
-            if(count == 2 && last_s_dir == 1) 
+            // 短期が「2回且つ逆方向」または「3回且つ順方向」であることを条件とする
+            bool count_ok = (count == 2 && last_s_dir == -1) || (count == 3 && last_s_dir == 1);
+            if(count_ok) 
             {
                m_hit = true;
                m_last_val = long_zig_val;
@@ -115,8 +116,9 @@ public:
                if(sev.ts > start_ts) { count++; last_s_dir = sev.dir; }
                else break;
             }
-            // 短期が「2回」反転し、最新が下向き(-1)であることを条件とする
-            if(count == 2 && last_s_dir == -1)
+            // 短期が「2回且つ逆方向」または「3回且つ順方向」であることを条件とする
+            bool count_ok = (count == 2 && last_s_dir == 1) || (count == 3 && last_s_dir == -1);
+            if(count_ok)
             {
                m_hit = true;
                m_last_val = long_zig_val;
