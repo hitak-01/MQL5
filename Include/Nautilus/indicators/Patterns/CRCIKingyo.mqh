@@ -2,181 +2,133 @@
 #define __C_RCI_KINGYO_MQH__
 
 #include <Nautilus/Indicators/Indicator.mqh>
-#include <Nautilus/Indicators/OscZig/CRCILimitZigZag.mqh>
-#include <Nautilus/Collection/Deque.mqh>
-#include "CRCIZigEvent.mqh"
+#include <Nautilus/Indicators/OscZig/CRCILimitZigZag.mqh> 
 
-/**
- * CRCIKingyo
- * 内部で短期RCIの一直線な移動（金魚）と、それに対応する長期の大きな波の反転を判定する。
- */
 class CRCIKingyo : public CIndicator
 {
 private:
-   CRCILimitZigZag* m_long;
-   CRCILimitZigZag* m_short;
-   CRCILimitZigZag* m_sens_short; // 高感度（一直線な移動を判定するため）
+   CRCILimitZigZag* m_long; 
+   double           m_up, m_lo;
    
-   CDequeObj*       m_long_history;
+   int              m_curr_zone; 
+   int              m_curr_dur;
    
-   double           m_long_zig_min_range; // 長期ZigZagの最低移動幅
-   double           m_long_cur_level;     // 今回の長期Zig点（山・谷）が到達すべきレベル
-   double           m_long_last_level;    // 前回の長期Zig点を評価するレベル
+   int              m_last_extreme_zone;
+   int              m_last_extreme_dur;
    
-   int              m_min_bars;
+   int              m_hit_k_up;
+   int              m_hit_k_dn;
+   bool             m_hit_dot_up; // 上の過熱圏に到達したときのドット
+   bool             m_hit_dot_dn; // 下の過熱圏に到達したときのドット
    
-   int              m_move_dir;
-   bool             m_is_straight;
-   int              m_dur;
-   bool             m_is_k_eligible;
+   int              m_line_color_index;
    
-   double           m_val_k, m_val_s;
-   bool             m_hit_k, m_hit_s;
-   int              m_hit_s_dir;
+   double           m_curr_val;
    bool             m_init;
 
 public:
-   CRCIKingyo(int lp, int sp, double short_zig_t, double long_zig_t, double long_zig_r, double long_cur_l, double long_last_l, double u, double lo, int min_b = 6) 
-      : m_hit_k(false), m_hit_s(false), m_hit_s_dir(0), m_init(false), m_dur(0), m_is_k_eligible(false), 
-        m_move_dir(0), m_is_straight(true), m_min_bars(min_b),
-        m_long_zig_min_range(long_zig_r), m_long_cur_level(long_cur_l), m_long_last_level(long_last_l)
+   CRCIKingyo(int lp, double u, double lo) 
+      : m_up(u), m_lo(lo), m_curr_zone(0), m_curr_dur(0), 
+        m_last_extreme_zone(0), m_last_extreme_dur(0),
+        m_hit_k_up(0), m_hit_k_dn(0), m_hit_dot_up(false), m_hit_dot_dn(false), 
+        m_line_color_index(0), m_init(false)
    {
-      m_long = new CRCILimitZigZag(lp, long_zig_t, u, lo);
-      m_short = new CRCILimitZigZag(sp, short_zig_t, u, lo);
-      m_sens_short = new CRCILimitZigZag(sp, 10.0, u, lo); // 超高感度
-      m_long_history = new CDequeObj(10);
+      // 内部で長期RCIの生値を取得するためだけに利用
+      m_long = new CRCILimitZigZag(lp, 15.0, u, lo); 
    }
    
    ~CRCIKingyo()
    {
       if(CheckPointer(m_long) == POINTER_DYNAMIC) delete m_long;
-      if(CheckPointer(m_short) == POINTER_DYNAMIC) delete m_short;
-      if(CheckPointer(m_sens_short) == POINTER_DYNAMIC) delete m_sens_short;
-      if(CheckPointer(m_long_history) == POINTER_DYNAMIC) delete m_long_history;
    }
 
    virtual void reset() override
    {
       m_long.reset();
-      m_short.reset();
-      m_sens_short.reset();
-      m_long_history.Clear();
-      m_hit_k = m_hit_s = false;
-      m_hit_s_dir = 0;
-      m_dur = 0;
-      m_is_k_eligible = false;
-      m_move_dir = 0;
-      m_is_straight = true;
+      m_curr_zone = 0;
+      m_curr_dur = 0;
+      m_last_extreme_zone = 0;
+      m_last_extreme_dur = 0;
+      m_hit_k_up = 0;
+      m_hit_k_dn = 0;
+      m_hit_dot_up = false;
+      m_hit_dot_dn = false;
+      m_line_color_index = 0;
+      m_init = false;
    }
 
    virtual void handle_bar(const Bar &bar) override
    {
-      m_hit_k = m_hit_s = false;
-      m_long.handle_bar(bar);
-      m_short.handle_bar(bar);
-      m_sens_short.handle_bar(bar);
+      m_hit_k_up = 0;      m_hit_k_dn = 0;
+      m_hit_dot_up = false; m_hit_dot_dn = false;
       
-      if(!m_long.initialized() || !m_short.initialized() || !m_sens_short.initialized()) return;
+      m_long.handle_bar(bar);
+      if(!m_long.initialized()) return;
       m_init = true;
 
-      double sv = m_short.value();
-      double lv_upper = 80.0; // 固定レベル (UPPER)
-      double lv_lower = -80.0; // 固定レベル (LOWER)
+      double val = m_long.value();
+      m_curr_val = val;
 
-      // 1. 金魚（直線移動）の判定ロジック
-      if(sv <= lv_lower) { 
-         if(m_move_dir != 1) PrintFormat("[KINGYO DEBUG] %s started UPWARD monitor (sv: %.2f)", TimeToString(bar.ts_init/1000000000LL), sv);
-         m_move_dir = 1;  m_is_straight = true; m_is_k_eligible = false; m_dur = 0; 
-      }
-      else if(sv >= lv_upper) { 
-         if(m_move_dir != -1) PrintFormat("[KINGYO DEBUG] %s started DOWNWARD monitor (sv: %.2f)", TimeToString(bar.ts_init/1000000000LL), sv);
-         m_move_dir = -1; m_is_straight = true; m_is_k_eligible = false; m_dur = 0; 
-      }
-
-      if(m_move_dir != 0 && !m_is_k_eligible)
-      {
-         if(m_sens_short.new_peak_occurred()) {
-            PrintFormat("[KINGYO DEBUG] %s Straight broken by short peak (val: %.2f)", TimeToString(bar.ts_init/1000000000LL), m_sens_short.last_peak_value());
-            m_is_straight = false;
-         }
-         if((m_move_dir == 1 && sv >= lv_upper) || (m_move_dir == -1 && sv <= lv_lower))
-         {
-            if(m_is_straight) {
-               PrintFormat("[KINGYO DEBUG] %s ELIGIBLE reached target zone (sv: %.2f)", TimeToString(bar.ts_init/1000000000LL), sv);
-               m_is_k_eligible = true;
-            } else {
-               PrintFormat("[KINGYO DEBUG] %s Target reached but NOT straight", TimeToString(bar.ts_init/1000000000LL));
-               m_move_dir = 0; 
+      if (val >= m_up) {
+         m_line_color_index = 1; // 上の過熱圏（ColorIndex 1）
+         if (m_curr_zone != 1) {
+            // 下から上に到達した
+            if (m_last_extreme_zone == -1) {
+               m_hit_dot_up = true;
+               // 下での張り付き本数が5本以上ならSELLの金魚
+               if (m_last_extreme_dur >= 5) {
+                  m_hit_k_dn = (m_last_extreme_dur >= 15) ? 3 : (m_last_extreme_dur >= 10) ? 2 : 1;
+               }
             }
+            m_curr_zone = 1;
+            m_curr_dur = 1;
+         } else {
+            m_curr_dur++;
          }
+         m_last_extreme_zone = 1;
+         m_last_extreme_dur = m_curr_dur;
       }
-
-      // 金魚状態の維持と通知
-      if(m_is_k_eligible)
-      {
-         m_dur++;
-         if(m_dur >= m_min_bars) { m_hit_k = true; m_val_k = sv; }
-         if((m_move_dir == 1 && sv < lv_upper - 2.0) || (m_move_dir == -1 && sv > lv_lower + 2.0))
-         {
-            PrintFormat("[KINGYO DEBUG] %s EXIT eligible zone (sv: %.2f)", TimeToString(bar.ts_init/1000000000LL), sv);
-            m_is_k_eligible = false; m_move_dir = 0; m_dur = 0;
+      else if (val <= m_lo) {
+         m_line_color_index = 2; // 下の過熱圏（ColorIndex 2）
+         if (m_curr_zone != -1) {
+            // 上から下に到達した
+            if (m_last_extreme_zone == 1) {
+               m_hit_dot_dn = true;
+               // 上での張り付き本数が5本以上ならBUYの金魚
+               if (m_last_extreme_dur >= 5) {
+                  m_hit_k_up = (m_last_extreme_dur >= 15) ? 3 : (m_last_extreme_dur >= 10) ? 2 : 1;
+               }
+            }
+            m_curr_zone = -1;
+            m_curr_dur = 1;
+         } else {
+            m_curr_dur++;
          }
+         m_last_extreme_zone = -1;
+         m_last_extreme_dur = m_curr_dur;
       }
-
-      // 2. しっぽ（反転）の判定：長期の大きな波の確定に合わせる
-      if (m_long.new_peak_occurred()) 
-      {
-         double long_zig_val = m_long.last_peak_value();
-         int    long_zig_dir = m_long.reversal_event().new_direction;
-
-         CRCIZigEvent* last_lh = (CRCIZigEvent*)m_long_history.First();
-         double dist = (last_lh != NULL) ? MathAbs(long_zig_val - last_lh.val) : 0;
-
-         PrintFormat("[KINGYO DEBUG] %s Long Peak Occurred (dir: %d, val: %.2f, dist: %.2f, eligible: %d, dur: %d)", 
-            TimeToString(bar.ts_init/1000000000LL), long_zig_dir, long_zig_val, dist, m_is_k_eligible, m_dur);
-
-         // 長期が確定し、且つ金魚状態である場合の判定
-         if (m_is_k_eligible && m_dur >= m_min_bars)
-         {
-            // A. 底からの反転：長期が上向き(1)且つ諸条件を満たす
-            if (long_zig_dir == 1 && long_zig_val <= -m_long_cur_level && 
-                last_lh != NULL && last_lh.val >= m_long_last_level && dist >= m_long_zig_min_range) 
-            {
-               PrintFormat("[KINGYO DEBUG] %s SHIPPO HIT (UP)", TimeToString(bar.ts_init/1000000000LL));
-               m_hit_s = true;
-               m_val_s = long_zig_val;
-               m_hit_s_dir = 1;
-            }
-            // B. 天井からの反転：長期が下向き(-1)且つ諸条件を満たす
-            else if (long_zig_dir == -1 && long_zig_val >= m_long_cur_level && 
-                     last_lh != NULL && last_lh.val <= -m_long_last_level && dist >= m_long_zig_min_range)
-            {
-               PrintFormat("[KINGYO DEBUG] %s SHIPPO HIT (DOWN)", TimeToString(bar.ts_init/1000000000LL));
-               m_hit_s = true;
-               m_val_s = long_zig_val;
-               m_hit_s_dir = -1;
-            }
+      else {
+         m_line_color_index = 0; // 中立圏（ColorIndex 0）
+         if (m_curr_zone != 0) {
+            m_curr_zone = 0;
+            m_curr_dur = 0;
          }
-         
-         m_long_history.Push(new CRCIZigEvent(m_long.last_peak_time(), long_zig_val, long_zig_dir));
-         
-         // 長期が確定したため、現在の金魚状態はリセットする（しっぽが出た後のため）
-         m_is_k_eligible = false; m_move_dir = 0; m_dur = 0;
+         // m_last_extreme_zone と m_last_extreme_dur はそのまま保持
       }
    }
 
-   double v_long()  const { return m_long.value(); }
-   double v_short() const { return m_short.value(); }
-   int    shippo_dir()   const { return m_hit_s_dir; }
-   bool   has_shippo()   const { return m_hit_s; }
-   double shippo_value() const { return m_val_s; }
+   double v_long()   const { return m_init ? m_curr_val : EMPTY_VALUE; }
 
-   ReversalEvent long_rev()  const { return m_long.reversal_event(); }
-   ReversalEvent short_rev() const { return m_short.reversal_event(); }
+   int hit_k_up()    const { return m_hit_k_up; }
+   int hit_k_dn()    const { return m_hit_k_dn; }
+   bool hit_dot_up() const { return m_hit_dot_up; }
+   bool hit_dot_dn() const { return m_hit_dot_dn; }
+   
+   int line_color()  const { return m_line_color_index; }
 
    virtual bool   initialized() const override { return m_init; }
-   virtual double value()       const override { return m_hit_k ? m_val_k : EMPTY_VALUE; }
-   virtual string name()        const override { return "Kingyo"; }
+   virtual double value()       const override { return EMPTY_VALUE; }
+   virtual string name()        const override { return "Kingyo_LongOnly"; }
 };
 
 #endif

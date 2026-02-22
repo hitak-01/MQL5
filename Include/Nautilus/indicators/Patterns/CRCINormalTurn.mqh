@@ -70,7 +70,7 @@ public:
       // 1. 短期の反転（確定点）を履歴に保存
       if (m_short.new_peak_occurred())
       {
-         m_short_history.Push(new CRCIZigEvent(m_short.last_peak_time(), m_short.last_peak_value(), m_short.reversal_event().new_direction));
+         m_short_history.Push(new CRCIZigEvent(m_short.reversal_event().time, m_short.last_peak_value(), m_short.reversal_event().new_direction));
       }
 
       // 2. 長期の反転（確定点）確定時に判定
@@ -132,7 +132,7 @@ public:
             }
          }
          
-         m_long_history.Push(new CRCIZigEvent(m_long.last_peak_time(), long_zig_val, long_zig_dir));
+         m_long_history.Push(new CRCIZigEvent(m_long.reversal_event().time, long_zig_val, long_zig_dir));
       }
    }
 

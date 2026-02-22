@@ -27,6 +27,10 @@ private:
    int              m_hit_dir; 
    int              m_hit_type;           // 0:なし, 2:Count2, 3:Count3
    bool             m_init;
+   
+   datetime         m_counted_ts[10];
+   double           m_counted_val[10];
+   int              m_counted_num;
 
 public:
    CRCIDoubleTurn(int lp, int sp, double short_zig_t, double long_zig_t, double long_zig_r, double long_cur_l, double long_last_l, double u, double lo) 
@@ -55,11 +59,13 @@ public:
       m_short_history.Clear();
       m_hit_type = 0;
       m_hit_dir = 0;
+      m_counted_num = 0;
    }
 
    virtual void handle_bar(const Bar &bar) override
    {
       m_hit_type = 0;
+      m_counted_num = 0;
       m_long.handle_bar(bar);
       m_short.handle_bar(bar);
       
@@ -68,7 +74,7 @@ public:
 
       if (m_short.new_peak_occurred())
       {
-         m_short_history.Push(new CRCIZigEvent(m_short.last_peak_time(), m_short.last_peak_value(), m_short.reversal_event().new_direction));
+         m_short_history.Push(new CRCIZigEvent(m_short.reversal_event().time, m_short.last_peak_value(), m_short.reversal_event().new_direction));
       }
 
       if (m_long.new_peak_occurred()) 
@@ -104,6 +110,13 @@ public:
             {
                m_last_val = long_zig_val;
                m_hit_dir = 1;
+               
+               for(int i = 0; i < m_short_history.Total(); i++) {
+                  CRCIZigEvent* sev = (CRCIZigEvent*)m_short_history.At(i);
+                  if(sev.ts > start_ts) {
+                     if(m_counted_num < 10) { m_counted_ts[m_counted_num] = sev.ts; m_counted_val[m_counted_num] = sev.val; m_counted_num++; }
+                  } else break;
+               }
             }
          }
          // B. 天井での判定 (SELL Setup)
@@ -129,17 +142,28 @@ public:
             {
                m_last_val = long_zig_val;
                m_hit_dir = -1;
+               
+               for(int i = 0; i < m_short_history.Total(); i++) {
+                  CRCIZigEvent* sev = (CRCIZigEvent*)m_short_history.At(i);
+                  if(sev.ts > start_ts) {
+                     if(m_counted_num < 10) { m_counted_ts[m_counted_num] = sev.ts; m_counted_val[m_counted_num] = sev.val; m_counted_num++; }
+                  } else break;
+               }
             }
          }
          
-         m_long_history.Push(new CRCIZigEvent(m_long.last_peak_time(), long_zig_val, long_zig_dir));
+         m_long_history.Push(new CRCIZigEvent(m_long.reversal_event().time, long_zig_val, long_zig_dir));
       }
    }
 
    double v_long()  const { return m_long.value(); }
    double v_short() const { return m_short.value(); }
    int    last_dir() const { return m_hit_dir; }
-   int    hit_type() const { return m_hit_type; } // ヒットしたカウント(2 or 3)を返す
+   int    hit_type() const { return m_hit_type; } 
+   
+   int      counted_num() const { return m_counted_num; }
+   datetime counted_ts(int idx) const { return m_counted_ts[idx]; }
+   double   counted_val(int idx) const { return m_counted_val[idx]; }
 
    ReversalEvent long_rev()  const { return m_long.reversal_event(); }
    ReversalEvent short_rev() const { return m_short.reversal_event(); }
