@@ -30,8 +30,10 @@
 #property indicator_color3  clrRed
 #property indicator_width3  2
 
-input int    PERIOD_VAL = 14;
-input double THRESHOLD = 5.0; // Reversal Threshold (outside zones)
+input int    Request_Bars = 20000;
+
+input int    PERIOD_VAL = 27;
+input double THRESHOLD = 60; // Reversal Threshold (outside zones)
 input double UPPER_LEVEL = 85.0; // Force UP above this
 input double LOWER_LEVEL = -85.0; // Force DOWN below this
 
@@ -69,12 +71,12 @@ public:
       subscribe_bars(_Symbol, _Period);
       BarType bt(_Symbol, _Period);
       register_indicator_for_bars(bt, m_logic);
-      request_bars(bt, 1000);
+      request_bars(bt, Request_Bars);
    }
 
    virtual void on_bar(const Bar &bar) override { _update(bar); }
-   virtual void on_historical_data(const Bar &bar) override { _update(bar); }
 
+virtual void on_historical_data(const Bar &bar, string sender_id = "") override{_update(bar);}
 private:
    void _update(const Bar &bar)
    {

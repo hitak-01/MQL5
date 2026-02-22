@@ -24,6 +24,7 @@
 #property indicator_style2  STYLE_SOLID
 #property indicator_width2  2
 
+input int    Request_Bars = 50000;
 input int RCI_Short_Period = 9;
 input int RCI_Long_Period = 26;
 
@@ -62,7 +63,7 @@ public:
    {
       subscribe_bars(_Symbol, _Period);
       BarType bt(_Symbol, _Period);
-      request_bars(bt, 1000);
+      request_bars(bt, Request_Bars);
    }
 
    virtual void on_bar(const Bar &bar) override          { _update(bar); }
