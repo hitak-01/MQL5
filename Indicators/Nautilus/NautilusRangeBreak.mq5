@@ -22,9 +22,8 @@ double Dummy2[];
 input int    BB_Period    = 20;
 input double BB_Dev       = 2.0;
 input double KC_Mult      = 1.5;
-input double ATR_BREAK_M  = 4.0;
 input double BB_BREAK_M   = 1.5;
-input double ZIG_SENS     = 25.0; 
+input double ZIG_MULT     = 0.5;    // ZigZag閾値 = BB幅 × ZIG_MULT
 input int    Request_Bars = 5000;
 
 #include <Nautilus/core.mqh>
@@ -51,7 +50,7 @@ private:
 public:
    RangeBreakActor() : Actor("RangeBreakActor"), m_init_done(false), m_prev_state(-1), m_prev_count(0)
    {
-      m_logic = new CRangeBreak(BB_Period, BB_Dev, KC_Mult, ATR_BREAK_M, BB_BREAK_M, ZIG_SENS * _Point);
+      m_logic = new CRangeBreak(BB_Period, BB_Dev, KC_Mult, BB_BREAK_M, ZIG_MULT);
       _clear_active_names();
    }
    
@@ -92,7 +91,6 @@ private:
       CountBuffer[idx] = (m_logic.count() > 0) ? (double)m_logic.count() : EMPTY_VALUE;
 
       _handle_drawing(idx, time_sec, bar);
-      Comment("State: ", EnumToString(m_logic.state()), " | Count: ", m_logic.count());
    }
 
    void _handle_drawing(int idx, datetime time, const Bar &bar)
@@ -135,23 +133,24 @@ private:
          _extend_hline(m_active_bup_name, time, m_logic.break_up());
          _extend_hline(m_active_blo_name, time, m_logic.break_dn());
          _clear_active_names(); // 以降は ObjectMove しない
+         
+         // Count 1: ブレイク境界値に●を描画
+         double break_price = (bar.close > m_logic.break_up()) ? m_logic.break_up() : m_logic.break_dn();
+         _draw_dot("RB_Dot_C1_" + TimeToString(time, TIME_DATE|TIME_MINUTES|TIME_SECONDS),
+                   time, break_price, clrRed);
       }
 
-      // カウントラベルとZigZagレートの描画
-      if (current_count != m_prev_count && current_count > 0) {
-         string ts = TimeToString(time, TIME_DATE|TIME_MINUTES|TIME_SECONDS);
-         double val = (current_count == 2) ? bar.low : bar.high; 
+      // Count 2以降: ZigZag転換確定時に●を描画
+      if (current_state == STATE_BREAK && current_count > m_prev_count && current_count >= 2) {
+         datetime zig_time = m_logic.zig_peak_time();
+         double   zig_val  = m_logic.zig_peak_val();
+         int      zig_dir  = m_logic.zig_peak_dir();
          
-         // カウントレート水平線
-         string z_name = "RB_Zig_" + ts + "_" + IntegerToString(current_count);
-         _create_hline(z_name, time, time + PeriodSeconds()*3, val, clrGold, STYLE_DOT);
+         string ts = TimeToString(zig_time, TIME_DATE|TIME_MINUTES|TIME_SECONDS);
          
-         // カウントテキスト
-         string t_name = "RB_Txt_" + ts + "_" + IntegerToString(current_count);
-         ObjectCreate(0, t_name, OBJ_TEXT, 0, time, val);
-         ObjectSetString(0, t_name, OBJPROP_TEXT, "C" + IntegerToString(current_count));
-         ObjectSetInteger(0, t_name, OBJPROP_COLOR, clrGold);
-         ObjectSetInteger(0, t_name, OBJPROP_ANCHOR, (current_count == 2 ? ANCHOR_TOP : ANCHOR_BOTTOM));
+         // Zig確定点に●（金色）
+         _draw_dot("RB_Zig_" + ts + "_C" + IntegerToString(current_count),
+                   zig_time, zig_val, clrGold);
       }
 
       m_prev_state = current_state;
@@ -171,6 +170,16 @@ private:
       if (name != "") {
          ObjectMove(0, name, 0, ObjectGetInteger(0, name, OBJPROP_TIME, 0), price); // 始点価格を固定
          ObjectMove(0, name, 1, time, price); // 終点時間を現在に、価格を始点と同じに
+      }
+   }
+   
+   void _draw_dot(string name, datetime time, double price, color col) {
+      if(ObjectFind(0, name) < 0) {
+         ObjectCreate(0, name, OBJ_TEXT, 0, time, price);
+         ObjectSetString(0, name, OBJPROP_TEXT, "●");
+         ObjectSetInteger(0, name, OBJPROP_COLOR, col);
+         ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 12);
+         ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_CENTER);
       }
    }
 };
@@ -197,7 +206,6 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    ObjectsDeleteAll(0, "RB_");
-   Comment("");
    if(g_trader != NULL) { delete g_trader; g_trader = NULL; }
    if(g_data_client != NULL) { delete g_data_client; g_data_client = NULL; }
    MessageBus::ReleaseInstance();
