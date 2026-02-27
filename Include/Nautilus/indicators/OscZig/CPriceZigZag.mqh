@@ -38,6 +38,19 @@ public:
    }
 
    void set_threshold(double t) { m_reversal_threshold = t; }
+   
+   void initialize_peak(const Bar &bar, int initial_dir)
+   {
+      double mid = (bar.high + bar.low) / 2.0;
+      datetime bar_time = (datetime)(bar.ts_init / 1000000000LL);
+      m_last_val = mid;
+      m_last_dir = initial_dir;
+      m_initialized = true;
+      if (initial_dir == 1) // Looking for High
+         m_draw.Update(bar.high, 1, bar_time);
+      else // Looking for Low
+         m_draw.Update(bar.low, -1, bar_time);
+   }
 
    virtual void reset() override
    {
@@ -53,6 +66,7 @@ public:
    {
       double mid = (bar.high + bar.low) / 2.0;
       m_new_peak_occurred = false;
+      datetime bar_time = (datetime)(bar.ts_init / 1000000000LL);
 
       if (!m_initialized) {
          m_last_val = mid;
@@ -60,30 +74,28 @@ public:
          return;
       }
 
-      // Simple reversal logic based on Threshold
+      // Simple reversal logic based on Threshold (Using mid for logic, bar.high/low for drawing)
       if (m_last_dir == 1) { // Current looking for High
          if (mid > m_last_val) {
             m_last_val = mid;
+            m_draw.Update(bar.high, 1, bar_time); // Update highest high
          } else if (m_last_val - mid >= m_reversal_threshold) {
             m_last_dir = -1;
             m_last_val = mid;
             m_last_peak_dir = -1; // High confirmed
-            // Confirm High
-            datetime bar_time = (datetime)(bar.ts_init / 1000000000LL);
-            m_draw.Update(m_last_val, -1, bar_time);
             m_new_peak_occurred = true;
+            m_draw.Update(bar.low, -1, bar_time); // Switch to looking for low
          }
       } else { // Looking for Low
          if (mid < m_last_val) {
             m_last_val = mid;
+            m_draw.Update(bar.low, -1, bar_time); // Update lowest low
          } else if (mid - m_last_val >= m_reversal_threshold) {
             m_last_dir = 1;
             m_last_val = mid;
             m_last_peak_dir = 1; // Low confirmed
-            // Confirm Low
-            datetime bar_time = (datetime)(bar.ts_init / 1000000000LL);
-            m_draw.Update(m_last_val, 1, bar_time);
             m_new_peak_occurred = true;
+            m_draw.Update(bar.high, 1, bar_time); // Switch to looking for high
          }
       }
    }

@@ -111,8 +111,16 @@ public:
                m_tracking_val = bar.close;
                m_zig.reset(); // カウント管理のためZigZagをこの瞬間にリフレッシュ
                m_zig.set_threshold(m_min_width * m_zig_mult); // BB幅ベースの閾値を設定
+               
+               // ブレイク方向を初期方向としてZigZagを開始
+               int init_dir = (bar.close > m_break_lvl_up) ? 1 : -1;
+               m_zig.initialize_peak(bar, init_dir);
             } else if (is_squeeze) {
                m_state = STATE_SQUEEZE;
+               m_squeeze_start = time; // 現在の時間を新しい開始点とする
+               m_min_width = m_bb.upper() - m_bb.lower();
+               m_fixed_upper = m_bb.upper();
+               m_fixed_lower = m_bb.lower();
             }
             break;
 

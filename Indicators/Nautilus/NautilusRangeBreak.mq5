@@ -126,31 +126,28 @@ private:
          if (m_active_blo_name != "") _extend_hline(m_active_blo_name, time, m_logic.break_dn());
       }
 
-      // ブレイクの瞬間にラインを確定（延長停止）
+      // ブレイクの瞬間：ラインの延長を確定（停止）させる。
       if (current_state == STATE_BREAK && m_prev_state == STATE_WAIT) {
          _extend_hline(m_active_up_name, time, m_logic.upper());
          _extend_hline(m_active_lo_name, time, m_logic.lower());
          _extend_hline(m_active_bup_name, time, m_logic.break_up());
          _extend_hline(m_active_blo_name, time, m_logic.break_dn());
          _clear_active_names(); // 以降は ObjectMove しない
-         
-         // Count 1: ブレイク境界値に●を描画
-         double break_price = (bar.close > m_logic.break_up()) ? m_logic.break_up() : m_logic.break_dn();
-         _draw_dot("RB_Dot_C1_" + TimeToString(time, TIME_DATE|TIME_MINUTES|TIME_SECONDS),
-                   time, break_price, clrRed);
       }
 
-      // Count 2以降: ZigZag転換確定時に●を描画
-      if (current_state == STATE_BREAK && current_count > m_prev_count && current_count >= 2) {
+      // ZigZagのピーク（最高値/最安値）が確定した瞬間：金●のみを描画
+      if (current_state == STATE_BREAK && m_logic.zig_new_peak()) {
          datetime zig_time = m_logic.zig_peak_time();
-         double   zig_val  = m_logic.zig_peak_val();
-         int      zig_dir  = m_logic.zig_peak_dir();
-         
+         double   zig_val  = m_logic.zig_peak_val(); // HighまたはLowの値
          string ts = TimeToString(zig_time, TIME_DATE|TIME_MINUTES|TIME_SECONDS);
          
-         // Zig確定点に●（金色）
-         _draw_dot("RB_Zig_" + ts + "_C" + IntegerToString(current_count),
-                   zig_time, zig_val, clrGold);
+         // 山/谷の点に金●を描画
+         _draw_dot("RB_Dot_ZigPeak_" + ts, zig_time, zig_val, clrGold);
+      }
+
+      // ロジックがリセット（SQUEEZEに戻った）されたら名前をクリアして延長を止める
+      if (current_state == STATE_SQUEEZE && m_prev_state == STATE_WAIT) {
+         _clear_active_names();
       }
 
       m_prev_state = current_state;
