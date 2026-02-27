@@ -26,6 +26,11 @@ input double BB_BREAK_M   = 1.5;
 input double ZIG_MULT     = 0.5;    // ZigZag閾値 = BB幅 × ZIG_MULT
 input int    Request_Bars = 5000;
 
+input color  Col_Range     = clrAqua;  // Range Line Color
+input color  Col_BreakLine = clrRed;   // Break Line Color
+input color  Col_ZigMain   = clrGold;  // Zig Point Color
+input color  Col_ZigBreak  = clrRed;   // Break-side Zig Point Color
+
 #include <Nautilus/core.mqh>
 #include <Nautilus/Trader_Backfill.mqh>
 #include <Nautilus/DataClient.mqh>
@@ -112,10 +117,10 @@ private:
          double b_up = m_logic.break_up();
          double b_lo = m_logic.break_dn();
          
-         _create_hline(m_active_up_name, t0, time, p_up, clrAqua, STYLE_SOLID);
-         _create_hline(m_active_lo_name, t0, time, p_lo, clrAqua, STYLE_SOLID);
-         _create_hline(m_active_bup_name, t0, time, b_up, clrRed, STYLE_DOT);
-         _create_hline(m_active_blo_name, t0, time, b_lo, clrRed, STYLE_DOT);
+         _create_hline(m_active_up_name, t0, time, p_up, Col_Range, STYLE_SOLID);
+         _create_hline(m_active_lo_name, t0, time, p_lo, Col_Range, STYLE_SOLID);
+         _create_hline(m_active_bup_name, t0, time, b_up, Col_BreakLine, STYLE_DOT);
+         _create_hline(m_active_blo_name, t0, time, b_lo, Col_BreakLine, STYLE_DOT);
       }
 
       // 進行中 (WAIT) は現在のバーまで水平のまま延長
@@ -144,11 +149,11 @@ private:
          // ブレイク方向の判定
          bool break_up = m_logic.is_break_up();
          
-         // 最初の確定ポイント（Count 2）のみ、ブレイク方向と同じなら赤、それ以外は金
-         color col = clrGold;
+         // 最初の確定ポイント（Count 2）のみ、ブレイク方向と同じなら専用色、それ以外は通常色
+         color col = Col_ZigMain;
          if (current_count == 2) {
-            if (break_up && zig_dir == -1) col = clrRed; // 上ブレイク直後の最初の山
-            if (!break_up && zig_dir == 1) col = clrRed;  // 下ブレイク直後の最初の谷
+            if (break_up && zig_dir == -1) col = Col_ZigBreak; // 上ブレイク直後の最初の山
+            if (!break_up && zig_dir == 1) col = Col_ZigBreak; // 下ブレイク直後の最初の谷
          }
          
          string ts = TimeToString(zig_time, TIME_DATE|TIME_MINUTES|TIME_SECONDS);
