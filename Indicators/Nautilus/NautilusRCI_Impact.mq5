@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Antigravity AI"
 #property link      "https://google.com"
-#property version   "1.20"
+#property version   "1.40"
 #property indicator_separate_window
 #property indicator_buffers 12
 #property indicator_plots   8
@@ -48,7 +48,7 @@
 #property indicator_color6  clrRed
 #property indicator_width6  3
 
-//--- plot Filtered ZigZag (Short)
+//--- plot Filtered ZigZag (Short) - Using DRAW_COLOR_SECTION
 #property indicator_label7  "Short ZigZag (Filtered)"
 #property indicator_type7   DRAW_COLOR_SECTION
 #property indicator_color7  clrGold, clrNONE // 0: Gold, 1: Transparent
@@ -79,7 +79,7 @@ input int    LONG_PERIOD   = 52;
 input int    SHORT_PERIOD  = 9;
 input double SHORT_ZIG_T   = 15.0; 
 input double LONG_ZIG_T    = 10.0; 
-input double IMPACT_THRESHOLD = 100.0; 
+input double IMPACT_THRESHOLD = 50.0; 
 input double FILTER_LEVEL    = 60.0;  
 input double UPPER_LEVEL   = 85.0;
 input double LOWER_LEVEL   = -85.0;
@@ -97,10 +97,15 @@ class RCIImpactActor : public Actor
 private:
    CRCIImpact  *m_logic;
    bool         m_init_done;
+   
+   // ZigZag管理用
+   int          m_last_dir;      
+   int          m_last_idx;      
+   bool         m_last_valid;    
 
 public:
    RCIImpactActor(int lp, int sp, double szt, double lzt, double up, double low, double fl) 
-      : Actor("RCIImpact"), m_init_done(false)
+      : Actor("RCIImpact"), m_init_done(false), m_last_dir(0), m_last_idx(-1), m_last_valid(false)
    {
       m_logic = new CRCIImpact(lp, sp, szt, lzt, up, low, fl);
    }
@@ -129,7 +134,7 @@ private:
          ArrayFill(DotShortAllBuffer, 0, ArraySize(DotShortAllBuffer), EMPTY_VALUE);
          ArrayFill(HighImpactBuffer, 0, ArraySize(HighImpactBuffer), EMPTY_VALUE);
          ArrayFill(ZigZagShortBuffer, 0, ArraySize(ZigZagShortBuffer), EMPTY_VALUE);
-         ArrayFill(ZigZagColorBuffer, 0, ArraySize(ZigZagColorBuffer), 1.0); // Default Transparent
+         ArrayFill(ZigZagColorBuffer, 0, ArraySize(ZigZagColorBuffer), 1.0); 
          ArrayFill(DotShortValidBuffer, 0, ArraySize(DotShortValidBuffer), EMPTY_VALUE);
          m_init_done = true;
       }
@@ -143,40 +148,49 @@ private:
       if (idx < ArraySize(ImpactBuffer)) {
          LongRciBuffer[idx]  = m_logic.v_long();
          ShortRciBuffer[idx] = m_logic.v_short();
-         ImpactBuffer[idx]   = (m_logic.hit()) ? m_logic.impact() : 0.0;
          
-         if (m_logic.hit() && MathAbs(m_logic.impact()) >= IMPACT_THRESHOLD) {
-            HighImpactBuffer[idx] = m_logic.v_long(); 
+         if (m_logic.hit()) {
+            ImpactBuffer[idx] = m_logic.impact();
+            if (MathAbs(m_logic.impact()) >= IMPACT_THRESHOLD) {
+               HighImpactBuffer[idx] = m_logic.v_long(); 
+            }
          }
       }
 
-      // 1. Long Reversal
-      ReversalEvent rl = m_logic.long_rev();
-      if(rl.occurred) {
-         int ridx = iBarShift(_Symbol, _Period, rl.time, false);
-         if(ridx >= 0 && ridx < ArraySize(DotLongBuffer)) DotLongBuffer[ridx] = rl.value;
-      }
-      
-      // 2. Short Reversal & ZigZag (Color control)
+      // Reversal Management
       ReversalEvent rs = m_logic.last_short_rev();
       if(rs.occurred) {
          int ridx = iBarShift(_Symbol, _Period, rs.time, false);
-         if(ridx >= 0 && ridx < ArraySize(DotShortAllBuffer)) {
-            // 全ての点を表示
-            DotShortAllBuffer[ridx] = rs.value;
-            ZigZagShortBuffer[ridx] = rs.value;
+         if(ridx >= 0 && ridx < ArraySize(ZigZagShortBuffer)) {
             
-            // 今回が有効なら強調ドットを表示
-            if(m_logic.is_curr_rev_valid()) {
-               DotShortValidBuffer[ridx] = rs.value;
+            bool is_valid = m_logic.is_curr_rev_valid();
+            
+            // 交互性の維持: 同じ方向が続いた場合は古い点を消去
+            if (m_last_dir != 0 && rs.new_direction == m_last_dir) {
+               if (m_last_idx != -1 && m_last_idx != ridx) {
+                  ZigZagShortBuffer[m_last_idx]   = EMPTY_VALUE;
+                  ZigZagColorBuffer[m_last_idx]   = 1.0;
+                  DotShortAllBuffer[m_last_idx]   = EMPTY_VALUE;
+                  DotShortValidBuffer[m_last_idx] = EMPTY_VALUE;
+               }
             }
+
+            // 新しい点を記録
+            ZigZagShortBuffer[ridx] = rs.value;
+            DotShortAllBuffer[ridx] = rs.value;
+            if (is_valid) DotShortValidBuffer[ridx] = rs.value;
             
-            // 「今回も前回も有効」な場合のみ、このセグメントを金色(0)で描画
-            if(m_logic.is_connection_valid()) {
+            // 接続色: 今回と前回が共に有効、かつ方向が反転している場合のみ金色
+            if (is_valid && m_last_valid && rs.new_direction != m_last_dir) {
                ZigZagColorBuffer[ridx] = 0.0; // Gold
             } else {
                ZigZagColorBuffer[ridx] = 1.0; // Transparent
             }
+
+            // 状態保存
+            m_last_dir   = rs.new_direction;
+            m_last_idx   = ridx;
+            m_last_valid = is_valid;
          }
       }
    }
