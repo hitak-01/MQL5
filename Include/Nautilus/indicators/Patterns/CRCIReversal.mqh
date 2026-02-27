@@ -13,6 +13,7 @@ private:
    double           m_long_ob_lvl;
    double           m_short_dev_lvl;
    double           m_short_ret_lvl;
+   double           m_min_diff;
    
    int              m_state; // 1: Upper Diverge, -1: Lower Diverge, 0: None
    
@@ -28,8 +29,8 @@ private:
    bool             m_init;
 
 public:
-   CRCIReversal(int lp, int sp, double szt, double l_ob, double s_dev, double s_ret, double u, double lo) 
-      : m_long_ob_lvl(l_ob), m_short_dev_lvl(s_dev), m_short_ret_lvl(s_ret),
+   CRCIReversal(int lp, int sp, double szt, double l_ob, double s_dev, double s_ret, double min_diff, double u, double lo) 
+      : m_long_ob_lvl(l_ob), m_short_dev_lvl(s_dev), m_short_ret_lvl(s_ret), m_min_diff(min_diff),
         m_state(0), m_hit_turn_up(false), m_hit_turn_dn(false), m_hit_ret_up(false), m_hit_ret_dn(false), m_init(false)
    {
       m_long = new CRCILimitZigZag(lp, 15.0, u, lo);
@@ -86,9 +87,11 @@ public:
       // 乖離中の反転および帰還の判定
       if (m_state == 2) {
          if (sp_peak && sp_dir == 1) { // 乖離中にショートが反転（底打ち）
-            m_hit_turn_up = true;
-            m_time_turn = m_short.reversal_event().time;
-            m_val_turn = m_short.last_peak_value();
+            if (MathAbs(m_short.last_peak_value() - lv) >= m_min_diff) {
+               m_hit_turn_up = true;
+               m_time_turn = m_short.reversal_event().time;
+               m_val_turn = m_short.last_peak_value();
+            }
          }
          if (sv >= m_short_ret_lvl) { // 過熱圏に帰還完了
             m_hit_ret_up = true;
@@ -98,9 +101,11 @@ public:
       } 
       else if (m_state == -2) {
          if (sp_peak && sp_dir == -1) { // 乖離中にショートが反転（天井打ち）
-            m_hit_turn_dn = true;
-            m_time_turn = m_short.reversal_event().time;
-            m_val_turn = m_short.last_peak_value();
+            if (MathAbs(m_short.last_peak_value() - lv) >= m_min_diff) {
+               m_hit_turn_dn = true;
+               m_time_turn = m_short.reversal_event().time;
+               m_val_turn = m_short.last_peak_value();
+            }
          }
          if (sv <= -m_short_ret_lvl) { // 過熱圏に帰還完了
             m_hit_ret_dn = true;
