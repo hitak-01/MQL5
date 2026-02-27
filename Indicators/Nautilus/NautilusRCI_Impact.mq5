@@ -5,9 +5,9 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Antigravity AI"
 #property link      "https://google.com"
-#property version   "1.10"
+#property version   "1.20"
 #property indicator_separate_window
-#property indicator_buffers 11
+#property indicator_buffers 12
 #property indicator_plots   8
 
 //--- plot RCI Lines
@@ -50,8 +50,8 @@
 
 //--- plot Filtered ZigZag (Short)
 #property indicator_label7  "Short ZigZag (Filtered)"
-#property indicator_type7   DRAW_SECTION
-#property indicator_color7  clrGold
+#property indicator_type7   DRAW_COLOR_SECTION
+#property indicator_color7  clrGold, clrNONE // 0: Gold, 1: Transparent
 #property indicator_style7  STYLE_DOT
 #property indicator_width7  1
 
@@ -69,6 +69,7 @@ double       DotLongBuffer[];
 double       DotShortAllBuffer[];
 double       HighImpactBuffer[];
 double       ZigZagShortBuffer[];
+double       ZigZagColorBuffer[];
 double       DotShortValidBuffer[];
 double       DummyBuffer[];
 
@@ -88,11 +89,9 @@ input double LOWER_LEVEL   = -85.0;
 #include <Nautilus/DataClient.mqh>
 #include <Nautilus/Indicators/Patterns/CRCIImpact.mqh>
 
-// --- Global variables ---
 Trader      *g_trader      = NULL;
 DataClient  *g_data_client = NULL;
 
-// --- RCI Impact Actor ---
 class RCIImpactActor : public Actor
 {
 private:
@@ -130,6 +129,7 @@ private:
          ArrayFill(DotShortAllBuffer, 0, ArraySize(DotShortAllBuffer), EMPTY_VALUE);
          ArrayFill(HighImpactBuffer, 0, ArraySize(HighImpactBuffer), EMPTY_VALUE);
          ArrayFill(ZigZagShortBuffer, 0, ArraySize(ZigZagShortBuffer), EMPTY_VALUE);
+         ArrayFill(ZigZagColorBuffer, 0, ArraySize(ZigZagColorBuffer), 1.0); // Default Transparent
          ArrayFill(DotShortValidBuffer, 0, ArraySize(DotShortValidBuffer), EMPTY_VALUE);
          m_init_done = true;
       }
@@ -141,40 +141,42 @@ private:
       if(idx < 0) return;
 
       if (idx < ArraySize(ImpactBuffer)) {
-         // RCI Lines
          LongRciBuffer[idx]  = m_logic.v_long();
          ShortRciBuffer[idx] = m_logic.v_short();
+         ImpactBuffer[idx]   = (m_logic.hit()) ? m_logic.impact() : 0.0;
          
-         // Impact Histogram
-         ImpactBuffer[idx] = m_logic.impact();
-         
-         // High Impact Symbol
          if (m_logic.hit() && MathAbs(m_logic.impact()) >= IMPACT_THRESHOLD) {
             HighImpactBuffer[idx] = m_logic.v_long(); 
          }
       }
 
-      // 1. Long Reversal Dots
+      // 1. Long Reversal
       ReversalEvent rl = m_logic.long_rev();
       if(rl.occurred) {
          int ridx = iBarShift(_Symbol, _Period, rl.time, false);
          if(ridx >= 0 && ridx < ArraySize(DotLongBuffer)) DotLongBuffer[ridx] = rl.value;
       }
       
-      // 2. Short Reversal Dots (All)
-      ReversalEvent rs_all = m_logic.short_rev_all();
-      if(rs_all.occurred) {
-         int ridx = iBarShift(_Symbol, _Period, rs_all.time, false);
-         if(ridx >= 0 && ridx < ArraySize(DotShortAllBuffer)) DotShortAllBuffer[ridx] = rs_all.value;
-      }
-
-      // 3. Short Reversal Dots (Valid / Filtered) & ZigZag
-      ReversalEvent rs_valid = m_logic.short_rev_valid();
-      if(rs_valid.occurred) {
-         int ridx = iBarShift(_Symbol, _Period, rs_valid.time, false);
-         if(ridx >= 0 && ridx < ArraySize(DotShortValidBuffer)) {
-            DotShortValidBuffer[ridx] = rs_valid.value;
-            ZigZagShortBuffer[ridx] = rs_valid.value;
+      // 2. Short Reversal & ZigZag (Color control)
+      ReversalEvent rs = m_logic.last_short_rev();
+      if(rs.occurred) {
+         int ridx = iBarShift(_Symbol, _Period, rs.time, false);
+         if(ridx >= 0 && ridx < ArraySize(DotShortAllBuffer)) {
+            // 全ての点を表示
+            DotShortAllBuffer[ridx] = rs.value;
+            ZigZagShortBuffer[ridx] = rs.value;
+            
+            // 今回が有効なら強調ドットを表示
+            if(m_logic.is_curr_rev_valid()) {
+               DotShortValidBuffer[ridx] = rs.value;
+            }
+            
+            // 「今回も前回も有効」な場合のみ、このセグメントを金色(0)で描画
+            if(m_logic.is_connection_valid()) {
+               ZigZagColorBuffer[ridx] = 0.0; // Gold
+            } else {
+               ZigZagColorBuffer[ridx] = 1.0; // Transparent
+            }
          }
       }
    }
@@ -191,8 +193,9 @@ int OnInit()
    SetIndexBuffer(4, DotShortAllBuffer, INDICATOR_DATA);
    SetIndexBuffer(5, HighImpactBuffer, INDICATOR_DATA);
    SetIndexBuffer(6, ZigZagShortBuffer, INDICATOR_DATA);
-   SetIndexBuffer(7, DotShortValidBuffer, INDICATOR_DATA);
-   SetIndexBuffer(8, DummyBuffer,    INDICATOR_CALCULATIONS);
+   SetIndexBuffer(7, ZigZagColorBuffer, INDICATOR_COLOR_INDEX);
+   SetIndexBuffer(8, DotShortValidBuffer, INDICATOR_DATA);
+   SetIndexBuffer(9, DummyBuffer,    INDICATOR_CALCULATIONS);
    
    ArraySetAsSeries(LongRciBuffer,  true);
    ArraySetAsSeries(ShortRciBuffer, true);
@@ -201,14 +204,13 @@ int OnInit()
    ArraySetAsSeries(DotShortAllBuffer, true);
    ArraySetAsSeries(HighImpactBuffer, true);
    ArraySetAsSeries(ZigZagShortBuffer, true);
+   ArraySetAsSeries(ZigZagColorBuffer, true);
    ArraySetAsSeries(DotShortValidBuffer, true);
    
-   // Arrow Settings (Dots)
    PlotIndexSetInteger(3, PLOT_ARROW, 159);
    PlotIndexSetInteger(4, PLOT_ARROW, 159);
-   // Arrow Settings (High Impact Symbol) - Star or something distinct
-   PlotIndexSetInteger(5, PLOT_ARROW, 171); // Star symbol
-   PlotIndexSetInteger(7, PLOT_ARROW, 159); // Gold Dot
+   PlotIndexSetInteger(5, PLOT_ARROW, 171); 
+   PlotIndexSetInteger(7, PLOT_ARROW, 159); 
    
    PlotIndexSetDouble(3, PLOT_EMPTY_VALUE, EMPTY_VALUE);
    PlotIndexSetDouble(4, PLOT_EMPTY_VALUE, EMPTY_VALUE);
