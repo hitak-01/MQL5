@@ -135,14 +135,26 @@ private:
          _clear_active_names(); // 以降は ObjectMove しない
       }
 
-      // ZigZagのピーク（最高値/最安値）が確定した瞬間：金●のみを描画
+      // ZigZagのピーク（最高値/最安値）が確定した瞬間：ドットを描画
       if (current_state == STATE_BREAK && m_logic.zig_new_peak()) {
          datetime zig_time = m_logic.zig_peak_time();
          double   zig_val  = m_logic.zig_peak_val(); // HighまたはLowの値
+         int      zig_dir  = m_logic.zig_peak_dir(); // -1=High確定, 1=Low確定
+         
+         // ブレイク方向の判定
+         bool break_up = m_logic.is_break_up();
+         
+         // 最初の確定ポイント（Count 2）のみ、ブレイク方向と同じなら赤、それ以外は金
+         color col = clrGold;
+         if (current_count == 2) {
+            if (break_up && zig_dir == -1) col = clrRed; // 上ブレイク直後の最初の山
+            if (!break_up && zig_dir == 1) col = clrRed;  // 下ブレイク直後の最初の谷
+         }
+         
          string ts = TimeToString(zig_time, TIME_DATE|TIME_MINUTES|TIME_SECONDS);
          
-         // 山/谷の点に金●を描画
-         _draw_dot("RB_Dot_ZigPeak_" + ts, zig_time, zig_val, clrGold);
+         // 確定した点にドットを描画
+         _draw_dot("RB_Dot_ZigPeak_" + ts, zig_time, zig_val, col);
       }
 
       // ロジックがリセット（SQUEEZEに戻った）されたら名前をクリアして延長を止める

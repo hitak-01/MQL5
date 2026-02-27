@@ -143,6 +143,7 @@ public:
    double lower()  const { return m_fixed_lower; }
    double break_up() const { return m_break_lvl_up; }
    double break_dn() const { return m_break_lvl_down; }
+   bool   is_break_up() const { return (m_state == STATE_BREAK && m_tracking_val > m_break_lvl_up); }
    datetime squeeze_start() const { return m_squeeze_start; }
    double tracking() const { return m_tracking_val; }
    
