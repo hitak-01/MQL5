@@ -1,16 +1,21 @@
-//+------------------------------------------------------------------+
-//|                                     NautilusRangeBreakRatio.mq5 |
-//|                                  Copyright 2026, Antigravity AI  |
-//|                                             https://google.com   |
-//+------------------------------------------------------------------+
-#property copyright "Copyright 2026, Antigravity AI"
-#property link      "https://google.com"
-#property version   "1.00"
-#property description "Range Break Indicator (Ratio Based Squeeze)"
-#property indicator_chart_window
-#property indicator_buffers 2
-#property indicator_plots   0
+#property indicator_separate_window
+#property indicator_buffers 4
+#property indicator_plots   2
 
+//--- plot State
+#property indicator_label1  "Range State"
+#property indicator_type1   DRAW_LINE
+#property indicator_color1  clrSlateBlue
+#property indicator_width1  1
+
+//--- plot Count
+#property indicator_label2  "ZigZag Count"
+#property indicator_type2   DRAW_LINE
+#property indicator_color2  clrGold
+#property indicator_width2  2
+
+double StateBuffer[];
+double CountBuffer[];
 double Dummy1[];
 double Dummy2[];
 
@@ -30,11 +35,13 @@ input int    Request_Bars     = 10000;
 
 //--- UI Settings (Colors and Sizes)
 input string Unique_ID     = "RATIO";   // Instance Unique ID
-input color  RangeColor    = clrGray;   // Range Body Color
-input color  BreakColorUp  = clrDeepSkyBlue; // Break Line Up
-input color  BreakColorDn  = clrDeepPink;    // Break Line Down
-input int    LineWidth     = 2;        // Line Width
-input int    DotSize       = 3;        // ZigZag Point Size
+input color  Col_Range     = clrAqua;   // Range Line Color
+input int    Wid_Range     = 1;         // Range Line Width
+input color  Col_BreakLine = clrRed;    // Break Line Color
+input int    Wid_BreakLine = 1;         // Break Line Width
+input color  Col_ZigMain   = clrGold;   // Zig Point Color
+input color  Col_ZigBreak  = clrRed;    // Break-side Zig Point Color
+input int    Siz_Zig       = 12;        // Zig Point Size
 
 #include <Nautilus/core.mqh>
 #include <Nautilus/Trader_Backfill.mqh>
@@ -45,21 +52,19 @@ input int    DotSize       = 3;        // ZigZag Point Size
 Trader      *g_trader      = NULL;
 DataClient  *g_data_client = NULL;
 
-//+------------------------------------------------------------------+
-//| Strategy Actor
-//+------------------------------------------------------------------+
 class RangeBreakRatioActor : public Actor
 {
 private:
    CRangeBreakRatio *m_logic;
    bool              m_init_done;
    string            m_prefix;
-   
    int               m_prev_state;
    int               m_prev_count;
-
-   // 描画済みオブジェクト管理用
-   string            m_active_names[];
+   
+   string            m_active_up_name;
+   string            m_active_lo_name;
+   string            m_active_bup_name;
+   string            m_active_blo_name;
 
 public:
    RangeBreakRatioActor() : Actor("RangeBreakRatioActor"), m_init_done(false), m_prev_state(-1), m_prev_count(0)
@@ -70,11 +75,7 @@ public:
       _clear_active_names();
    }
 
-   ~RangeBreakRatioActor()
-   {
-      if (CheckPointer(m_logic) == POINTER_DYNAMIC) delete m_logic;
-      ObjectsDeleteAll(0, m_prefix);
-   }
+   ~RangeBreakRatioActor() { if (CheckPointer(m_logic) == POINTER_DYNAMIC) delete m_logic; }
 
    virtual void on_start() override
    {
@@ -84,110 +85,138 @@ public:
       request_bars(bt, Request_Bars);
    }
 
-   virtual void on_bar(const Bar &bar) override                          { _update_ui(bar); }
-   virtual void on_historical_data(const Bar &bar, string sid = "") override { _update_ui(bar); }
+   virtual void on_bar(const Bar &bar) override { _update(bar); }
+   virtual void on_historical_data(const Bar &bar, string sid = "") override { _update(bar); }
 
 private:
-   void _update_ui(const Bar &bar)
+   void _clear_active_names() {
+      m_active_up_name = ""; m_active_lo_name = "";
+      m_active_bup_name = ""; m_active_blo_name = "";
+   }
+
+   void _update(const Bar &bar)
    {
+      if (!m_init_done) {
+         ArrayFill(StateBuffer, 0, ArraySize(StateBuffer), EMPTY_VALUE);
+         ArrayFill(CountBuffer, 0, ArraySize(CountBuffer), EMPTY_VALUE);
+         m_init_done = true;
+      }
+
       if (!m_logic.initialized()) return;
 
-      int current_state = (int)m_logic.state();
+      datetime time_sec = (datetime)(bar.ts_init / 1000000000LL);
+      int idx = iBarShift(_Symbol, _Period, time_sec, false);
+      if(idx < 0) return;
+
+      StateBuffer[idx] = (double)m_logic.state();
+      CountBuffer[idx] = (m_logic.count() > 0) ? (double)m_logic.count() : EMPTY_VALUE;
+
+      _handle_drawing(idx, time_sec, bar);
+   }
+
+   void _handle_drawing(int idx, datetime time, const Bar &bar)
+   {
+      ENUM_RANGE_STATE current_state = m_logic.state();
       int current_count = m_logic.count();
-      
-      // 状態がリセットされた直後は描画をクリア
-      if (current_state == STATE_SQUEEZE && m_prev_state != STATE_SQUEEZE) {
-         ObjectsDeleteAll(0, m_prefix);
+
+      // WAITに入った瞬間にライン描画開始
+      if (current_state == STATE_WAIT && m_prev_state == STATE_SQUEEZE) {
+         string ts = TimeToString(m_logic.squeeze_start(), TIME_DATE|TIME_MINUTES|TIME_SECONDS);
+         m_active_up_name = m_prefix + "RangeUp_" + ts;
+         m_active_lo_name = m_prefix + "RangeLo_" + ts;
+         m_active_bup_name = m_prefix + "BreakUp_" + ts;
+         m_active_blo_name = m_prefix + "BreakLo_" + ts;
+         
+         datetime t0 = m_logic.squeeze_start();
+         _create_hline(m_active_up_name, t0, time, m_logic.upper(), Col_Range, STYLE_SOLID, Wid_Range);
+         _create_hline(m_active_lo_name, t0, time, m_logic.lower(), Col_Range, STYLE_SOLID, Wid_Range);
+         _create_hline(m_active_bup_name, t0, time, m_logic.break_up(), Col_BreakLine, STYLE_DOT, Wid_BreakLine);
+         _create_hline(m_active_blo_name, t0, time, m_logic.break_dn(), Col_BreakLine, STYLE_DOT, Wid_BreakLine);
+      }
+
+      // 進行中は延長
+      if (current_state == STATE_WAIT) {
+         _extend_hline(m_active_up_name, time, m_logic.upper());
+         _extend_hline(m_active_lo_name, time, m_logic.lower());
+         _extend_hline(m_active_bup_name, time, m_logic.break_up());
+         _extend_hline(m_active_blo_name, time, m_logic.break_dn());
+      }
+
+      // ブレイク確定で固定
+      if (current_state == STATE_BREAK && m_prev_state == STATE_WAIT) {
+         _extend_hline(m_active_up_name, time, m_logic.upper());
+         _extend_hline(m_active_lo_name, time, m_logic.lower());
+         _extend_hline(m_active_bup_name, time, m_logic.break_up());
+         _extend_hline(m_active_blo_name, time, m_logic.break_dn());
          _clear_active_names();
       }
 
-      // --- 1. Range Box (Squeeze) ---
-      if (current_state == STATE_SQUEEZE || current_state == STATE_WAIT || current_state == STATE_BREAK)
-      {
-         _draw_range_box(m_logic.squeeze_start(), bar.ts_init, m_logic.upper(), m_logic.lower());
+      // ZigZagドット
+      if (current_state == STATE_BREAK && m_logic.zig_new_peak()) {
+         datetime z_t = m_logic.zig_peak_time();
+         double   z_v = m_logic.zig_peak_val();
+         int      z_d = m_logic.zig_peak_dir();
+         bool     is_up = m_logic.is_break_up();
+         
+         color col = Col_ZigMain;
+         if (current_count == 2) {
+            if (is_up && z_d == -1) col = Col_ZigBreak;
+            if (!is_up && z_d == 1) col = Col_ZigBreak;
+         }
+         
+         string ts = TimeToString(z_t, TIME_DATE|TIME_MINUTES|TIME_SECONDS);
+         _draw_dot(m_prefix + "ZigPeak_" + ts, z_t, z_v, col, Siz_Zig);
       }
 
-      // --- 2. Break Lines (WAIT or BREAK) ---
-      if (current_state == STATE_WAIT || current_state == STATE_BREAK)
-      {
-         _draw_break_lines(m_logic.squeeze_start(), bar.ts_init, m_logic.break_up(), m_logic.break_dn());
+      if (current_state == STATE_SQUEEZE && m_prev_state != STATE_SQUEEZE) {
+         _clear_active_names();
       }
 
-      // --- 3. ZigZag Points (BREAK only) ---
-      if (current_state == STATE_BREAK && m_logic.zig_new_peak())
-      {
-         _draw_zigzag_point(m_logic.zig_peak_time(), m_logic.zig_peak_val(), m_logic.zig_peak_dir(), m_logic.count());
-      }
-
-      m_prev_state = current_state;
+      m_prev_state = (int)current_state;
       m_prev_count = current_count;
    }
 
-   void _draw_range_box(datetime start, long current_ns, double hi, double lo)
-   {
-      string name = m_prefix + "Box";
-      datetime end = (datetime)(current_ns / 1000000000LL);
-      if (ObjectFind(0, name) < 0) {
-         ObjectCreate(0, name, OBJ_RECTANGLE, 0, start, hi, end, lo);
-         ObjectSetInteger(0, name, OBJPROP_COLOR, RangeColor);
-         ObjectSetInteger(0, name, OBJPROP_FILL, true);
-         ObjectSetInteger(0, name, OBJPROP_BACK, true);
-      } else {
-         ObjectMove(0, name, 0, start, hi);
-         ObjectMove(0, name, 1, end, lo);
+   void _create_hline(string name, datetime t1, datetime t2, double price, color col, ENUM_LINE_STYLE style, int width) {
+      if(ObjectFind(0, name) < 0) {
+         ObjectCreate(0, name, OBJ_TREND, 0, t1, price, t2, price);
+         ObjectSetInteger(0, name, OBJPROP_COLOR, col);
+         ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+         ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+         ObjectSetInteger(0, name, OBJPROP_RAY_RIGHT, false);
       }
    }
 
-   void _draw_break_lines(datetime start, long current_ns, double up, double dn)
-   {
-      datetime end = (datetime)(current_ns / 1000000000LL);
-      string name_up = m_prefix + "LineUp";
-      string name_dn = m_prefix + "LineDn";
-
-      if (ObjectFind(0, name_up) < 0) {
-         ObjectCreate(0, name_up, OBJ_TREND, 0, start, up, end, up);
-         ObjectSetInteger(0, name_up, OBJPROP_COLOR, BreakColorUp);
-         ObjectSetInteger(0, name_up, OBJPROP_WIDTH, LineWidth);
-         ObjectSetInteger(0, name_up, OBJPROP_RAY_RIGHT, false);
-      } else {
-         ObjectMove(0, name_up, 1, end, up);
-      }
-
-      if (ObjectFind(0, name_dn) < 0) {
-         ObjectCreate(0, name_dn, OBJ_TREND, 0, start, dn, end, dn);
-         ObjectSetInteger(0, name_dn, OBJPROP_COLOR, BreakColorDn);
-         ObjectSetInteger(0, name_dn, OBJPROP_WIDTH, LineWidth);
-         ObjectSetInteger(0, name_dn, OBJPROP_RAY_RIGHT, false);
-      } else {
-         ObjectMove(0, name_dn, 1, end, dn);
+   void _extend_hline(string name, datetime time, double price) {
+      if (name != "" && ObjectFind(0, name) >= 0) {
+         ObjectMove(0, name, 1, time, price);
       }
    }
-
-   void _draw_zigzag_point(datetime time, double val, int dir, int count)
-   {
-      string name = m_prefix + "ZZ_" + IntegerToString(count);
-      if (ObjectFind(0, name) < 0) {
-         ObjectCreate(0, name, OBJ_ARROW, 0, time, val);
-         ObjectSetInteger(0, name, OBJPROP_ARROWCODE, 159); // 円形ドット
-         ObjectSetInteger(0, name, OBJPROP_COLOR, clrGold);
-         ObjectSetInteger(0, name, OBJPROP_WIDTH, DotSize);
+   
+   void _draw_dot(string name, datetime time, double price, color col, int size) {
+      if(ObjectFind(0, name) < 0) {
+         ObjectCreate(0, name, OBJ_TEXT, 0, time, price);
+         ObjectSetString(0, name, OBJPROP_TEXT, "●");
+         ObjectSetInteger(0, name, OBJPROP_COLOR, col);
+         ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size);
+         ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_CENTER);
       }
    }
-
-   void _clear_active_names() { ArrayFree(m_active_names); }
 };
 
 RangeBreakRatioActor *g_actor = NULL;
 
 int OnInit()
 {
-   SetIndexBuffer(0, Dummy1, INDICATOR_CALCULATIONS);
-   SetIndexBuffer(1, Dummy2, INDICATOR_CALCULATIONS);
+   SetIndexBuffer(0, StateBuffer, INDICATOR_DATA);
+   SetIndexBuffer(1, CountBuffer, INDICATOR_DATA);
+   SetIndexBuffer(2, Dummy1, INDICATOR_CALCULATIONS);
+   SetIndexBuffer(3, Dummy2, INDICATOR_CALCULATIONS);
+   ArraySetAsSeries(StateBuffer, true);
+   ArraySetAsSeries(CountBuffer, true);
    
    g_trader      = new Trader();
    g_data_client = new DataClient();
-
-   g_actor = new RangeBreakRatioActor();
+   g_actor       = new RangeBreakRatioActor();
    g_trader.add_actor(g_actor);
 
    return INIT_SUCCEEDED;
@@ -195,8 +224,9 @@ int OnInit()
 
 void OnDeinit(const int reason)
 {
-   if (CheckPointer(g_trader)      != POINTER_INVALID) { delete g_trader;      g_trader      = NULL; }
-   if (CheckPointer(g_data_client) != POINTER_INVALID) { delete g_data_client; g_data_client = NULL; }
+   ObjectsDeleteAll(0, "RBR_" + Unique_ID + "_");
+   if(CheckPointer(g_trader) != POINTER_INVALID) delete g_trader;
+   if(CheckPointer(g_data_client) != POINTER_INVALID) delete g_data_client;
    MessageBus::ReleaseInstance();
 }
 

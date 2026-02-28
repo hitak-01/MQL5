@@ -21,7 +21,7 @@
  */
 class CSqueezeMomentum : public CIndicator
 {
-private:
+protected:
    //--- パラメータ
    int      m_bb_period;     // Bollinger Bands 期間
    double   m_bb_mult;       // Bollinger Bands 乗数
@@ -54,7 +54,7 @@ private:
    double   m_kc_atr_window[];
    int      m_kc_atr_idx;
    double   m_kc_atr_sum;
-   int      m_kc_atr_count;
+   double   m_kc_atr_count;
    double   m_kc_prev_close;
 
    //--- Shift 用の ATR 値履歴（atr_shift 分確保）

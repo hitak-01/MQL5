@@ -5,9 +5,18 @@
 #include "../SqueezeMomentumRatio.mqh"
 #include "../OscZig/CPriceZigZag.mqh"
 
+#ifndef __ENUM_RANGE_STATE_DEFINED__
+#define __ENUM_RANGE_STATE_DEFINED__
+enum ENUM_RANGE_STATE {
+   STATE_SQUEEZE = 0,
+   STATE_WAIT = 1,
+   STATE_BREAK = 2
+};
+#endif
+
 /**
  * CRangeBreakRatio
- * CSqueezeMomentumRatio (幅の比率判定) を使用したレンジブレイク判定クラス。
+ * 比率ベースのスクイーズ判定を使用してレンジブレイクを検出
  */
 class CRangeBreakRatio : public CIndicator
 {
@@ -26,8 +35,8 @@ private:
    double            m_break_lvl_up;
    double            m_break_lvl_down;
    
-   double            m_bb_mult;     // ブレイクレベル = BB幅 * bb_mult
-   double            m_zig_mult;    // ZigZag閾値 = BB幅 * zig_mult
+   double            m_bb_mult;
+   double            m_zig_mult;
    double            m_tracking_val; 
    bool              m_init;
 
@@ -44,7 +53,8 @@ public:
 
    ~CRangeBreakRatio()
    {
-      delete m_sqz; delete m_zig;
+      if (CheckPointer(m_sqz) == POINTER_DYNAMIC) delete m_sqz;
+      if (CheckPointer(m_zig) == POINTER_DYNAMIC) delete m_zig;
    }
 
    virtual void reset() override
@@ -65,8 +75,8 @@ public:
       m_sqz.handle_bar(bar);
       m_zig.handle_bar(bar);
 
-      if (!m_sqz.initialized()) return;
-      m_init = true;
+      if (!m_init && m_sqz.initialized()) m_init = true;
+      if (!m_init) return;
 
       datetime time = (datetime)(bar.ts_init / 1000000000LL);
       bool is_squeeze = m_sqz.squeeze_on();
@@ -75,20 +85,17 @@ public:
          case STATE_SQUEEZE:
             if (is_squeeze) {
                if (m_squeeze_start == 0) m_squeeze_start = time;
-               
                double current_width = m_sqz.bb_upper() - m_sqz.bb_lower();
                if (current_width < m_min_width) {
                   m_min_width = current_width;
                   m_fixed_upper = m_sqz.bb_upper();
                   m_fixed_lower = m_sqz.bb_lower();
                }
-            } else {
-               if (m_squeeze_start != 0) {
-                  m_state = STATE_WAIT;
-                  double offset = m_min_width * m_bb_mult;
-                  m_break_lvl_up = m_fixed_upper + offset;
-                  m_break_lvl_down = m_fixed_lower - offset;
-               }
+            } else if (m_squeeze_start != 0) {
+               m_state = STATE_WAIT;
+               double offset = m_min_width * m_bb_mult;
+               m_break_lvl_up = m_fixed_upper + offset;
+               m_break_lvl_down = m_fixed_lower - offset;
             }
             break;
 
@@ -99,9 +106,7 @@ public:
                m_tracking_val = bar.close;
                m_zig.reset();
                m_zig.set_threshold(m_min_width * m_zig_mult);
-               
-               int init_dir = (bar.close > m_break_lvl_up) ? 1 : -1;
-               m_zig.initialize_peak(bar, init_dir);
+               m_zig.initialize_peak(bar, (bar.close > m_break_lvl_up) ? 1 : -1);
             } else if (is_squeeze) {
                m_state = STATE_SQUEEZE;
                m_squeeze_start = time;
@@ -119,14 +124,11 @@ public:
                m_min_width = m_sqz.bb_upper() - m_sqz.bb_lower();
                m_fixed_upper = m_sqz.bb_upper();
                m_fixed_lower = m_sqz.bb_lower();
-               m_break_lvl_up = 0;
-               m_break_lvl_down = 0;
+               m_break_lvl_up = 0; m_break_lvl_down = 0;
                m_zig.reset(); 
             } else if (m_zig.new_peak_occurred()) {
                m_count++;
-               if (m_count > 3) {
-                  reset();
-               }
+               if (m_count > 3) reset();
             } else {
                m_tracking_val = bar.close;
             }
@@ -149,7 +151,7 @@ public:
    datetime zig_peak_time() const { return m_zig.last_peak_time(); }
    int      zig_peak_dir()  const { return m_zig.last_peak_dir(); }
 
-   virtual bool initialized() const override { return m_init; }
+   virtual bool   initialized() const override { return m_init; }
    virtual double value()       const override { return (double)m_state; }
    virtual string name()        const override { return "RangeBreakRatio"; }
 };
