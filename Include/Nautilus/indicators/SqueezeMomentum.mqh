@@ -1,11 +1,5 @@
-//+------------------------------------------------------------------+
-//|                                             SqueezeMomentum.mqh |
-//|                                  Copyright 2026, Antigravity AI  |
-//|                                             https://google.com   |
-//+------------------------------------------------------------------+
-#property copyright "Copyright 2026, Antigravity AI"
-#property link      "https://google.com"
-#property strict
+#ifndef __C_SQUEEZE_MOMENTUM_MQH__
+#define __C_SQUEEZE_MOMENTUM_MQH__
 
 #include "../core.mqh"
 
@@ -89,6 +83,11 @@ private:
    double   m_momentum_prev;
    bool     m_squeeze_on;
    bool     m_squeeze_off;  // BB が KC より外側（解放）
+   double   m_bb_up;
+   double   m_bb_lo;
+   double   m_kc_up;
+   double   m_kc_lo;
+
 
    //-------------------------------------------------------------------
    // 内部ユーティリティ
@@ -211,6 +210,7 @@ public:
       m_bar_count    = 0;
       m_momentum     = 0; m_momentum_prev = 0;
       m_squeeze_on   = false; m_squeeze_off = false;
+      m_bb_up = 0; m_bb_lo = 0; m_kc_up = 0; m_kc_lo = 0;
       m_has_inputs   = false; m_initialized = false;
    }
 
@@ -257,8 +257,8 @@ public:
          }
          bb_std = MathSqrt(sq / m_bb_period);
       }
-      double bb_upper = m_bb_ma + m_bb_mult * bb_std;
-      double bb_lower = m_bb_ma - m_bb_mult * bb_std;
+      m_bb_up = m_bb_ma + m_bb_mult * bb_std;
+      m_bb_lo = m_bb_ma - m_bb_mult * bb_std;
 
       //---------------------------------------------------------------
       // 2. Keltner Channel 中心線 (純粋ロジック)
@@ -336,8 +336,8 @@ public:
          return;
       }
 
-      double kc_upper = kc_mid + m_kc_mult * kc_atr;
-      double kc_lower = kc_mid - m_kc_mult * kc_atr;
+      m_kc_up = kc_mid + m_kc_mult * kc_atr;
+      m_kc_lo = kc_mid - m_kc_mult * kc_atr;
 
       //---------------------------------------------------------------
       // 3. Highest High / Lowest Low（KC期間）
@@ -372,8 +372,8 @@ public:
       if (m_bb_count < m_bb_period || m_kc_count < m_kc_period) return;
 
       // Squeeze 判定
-      m_squeeze_on  = (bb_lower > kc_lower) && (bb_upper < kc_upper);
-      m_squeeze_off = (bb_lower < kc_lower) && (bb_upper > kc_upper);
+      m_squeeze_on  = (m_bb_lo > m_kc_lo) && (m_bb_up < m_kc_up);
+      m_squeeze_off = (m_bb_lo < m_kc_lo) && (m_bb_up > m_kc_up);
 
       // 線形回帰モメンタム
       expand_ring(m_src, m_kc_period, m_src_idx, m_src_count, m_src_buf, m_kc_period);
@@ -412,6 +412,11 @@ public:
          return (m_momentum <= m_momentum_prev) ? 2 : 3;
    }
 
+   double bb_upper() const { return m_bb_up; }
+   double bb_lower() const { return m_bb_lo; }
+   double kc_upper() const { return m_kc_up; }
+   double kc_lower() const { return m_kc_lo; }
+
    /**
     * ライン色インデックス
     *   0 = dodgerblue (squeeze なし)
@@ -425,3 +430,5 @@ public:
       return 0;
    }
 };
+
+#endif

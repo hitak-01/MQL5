@@ -19,12 +19,17 @@ double CountBuffer[];
 double Dummy1[];
 double Dummy2[];
 
-input int    BB_Period    = 20;
-input double BB_Dev       = 2.0;
-input double KC_Mult      = 1.5;
-input double BB_BREAK_M   = 1.5;
-input double ZIG_MULT     = 0.5;    // ZigZag閾値 = BB幅 × ZIG_MULT
-input int    Request_Bars = 5000;
+input int    BB_Period        = 20;    // BB期間
+input double BB_Multiplier    = 2.0;   // BB乗数
+input int    KC_Period        = 20;    // KC期間
+input double KC_Multiplier    = 1.5;   // KC乗数
+input bool   KC_Use_ATR       = true;  // KC: ATR使用(false=High-Low)
+input double BB_BREAK_M       = 1.5;   // ブレイク乗数 (BB幅 * BB_BREAK_M)
+input double ZIG_MULT         = 0.5;   // ZigZag閾値 (BB幅 * ZIG_MULT)
+input int    KC_ATR_Period    = 0;     // KC ATR期間(0=KC期間と同じ)
+input int    KC_ATR_Shift     = 0;     // KC ATRシフト
+input ENUM_MA_METHOD MA_Method      = MODE_SMA; // 平滑化方式 (SMA/EMA)
+input int    Request_Bars     = 10000;
 
 //--- UI Settings (Colors and Sizes)
 input string Unique_ID     = "1";      // Instance Unique ID
@@ -61,7 +66,8 @@ private:
 public:
    RangeBreakActor() : Actor("RangeBreakActor"), m_init_done(false), m_prev_state(-1), m_prev_count(0)
    {
-      m_logic = new CRangeBreak(BB_Period, BB_Dev, KC_Mult, BB_BREAK_M, ZIG_MULT);
+      m_logic = new CRangeBreak(BB_Period, BB_Multiplier, KC_Period, KC_Multiplier, KC_Use_ATR,
+                                BB_BREAK_M, ZIG_MULT, KC_ATR_Period, KC_ATR_Shift, MA_Method);
       m_prefix = "RB_" + Unique_ID + "_";
       _clear_active_names();
    }

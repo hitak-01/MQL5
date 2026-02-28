@@ -2,8 +2,7 @@
 #define __C_RANGE_BREAK_MQH__
 
 #include "../Indicator.mqh"
-#include "../BollingerBands.mqh"
-#include "../KeltnerChannel.mqh"
+#include "../SqueezeMomentum.mqh"
 #include "../OscZig/CPriceZigZag.mqh"
 
 enum ENUM_RANGE_STATE {
@@ -14,14 +13,13 @@ enum ENUM_RANGE_STATE {
 
 /**
  * CRangeBreak
- * 期間中の最小BB幅を追跡し、ブレイク時に即座にカウントを開始するロジック。
- * ブレイクラインとZigZag閾値はBB幅の倍率で決定。
+ * CSqueezeMomentum を使用してスクイーズ状態を監視し、
+ * 期間中の最小幅をベースにしたブレイクアウトと ZigZag カウントを行うロジック。
  */
 class CRangeBreak : public CIndicator
 {
 private:
-   CBollingerBands*  m_bb;
-   CKeltnerChannel*  m_kc;
+   CSqueezeMomentum* m_sqz;
    CPriceZigZag*     m_zig;
 
    ENUM_RANGE_STATE  m_state;
@@ -41,24 +39,24 @@ private:
    bool              m_init;
 
 public:
-   CRangeBreak(int period, double bb_k, double kc_mult, double bb_m, double zig_m) 
+   CRangeBreak(int bb_p, double bb_k, int kc_p, double kc_m, bool kc_atr, double bb_m, double zig_m,
+               int atr_p = 0, int atr_s = 0, ENUM_MA_METHOD method = MODE_SMA) 
       : m_bb_mult(bb_m), m_zig_mult(zig_m), m_state(STATE_SQUEEZE), m_count(0), 
         m_squeeze_start(0), m_min_width(DBL_MAX), m_init(false)
    {
-      m_bb = new CBollingerBands(period, bb_k);
-      m_kc = new CKeltnerChannel(period, kc_mult, MODE_EMA, true);
-      m_zig = new CPriceZigZag(0.001); // 初期値はダミー、STATE_BREAK進入時に動的設定
+      m_sqz = new CSqueezeMomentum(bb_p, bb_k, kc_p, kc_m, kc_atr, atr_p, atr_s, method);
+      m_zig = new CPriceZigZag(0.001); // STATE_BREAK進入時に動的設定
       reset();
    }
 
    ~CRangeBreak()
    {
-      delete m_bb; delete m_kc; delete m_zig;
+      delete m_sqz; delete m_zig;
    }
 
    virtual void reset() override
    {
-      m_bb.reset(); m_kc.reset(); m_zig.reset();
+      m_sqz.reset(); m_zig.reset();
       m_state = STATE_SQUEEZE;
       m_count = 0;
       m_squeeze_start = 0;
@@ -71,30 +69,27 @@ public:
 
    virtual void handle_bar(const Bar &bar) override
    {
-      m_bb.handle_bar(bar);
-      m_kc.handle_bar(bar);
+      m_sqz.handle_bar(bar);
       m_zig.handle_bar(bar);
 
-      if (!m_bb.initialized() || !m_kc.initialized()) return;
+      if (!m_sqz.initialized()) return;
       m_init = true;
 
       datetime time = (datetime)(bar.ts_init / 1000000000LL);
-      bool is_squeeze = (m_bb.upper() < m_kc.upper() && m_bb.lower() > m_kc.lower());
+      bool is_squeeze = m_sqz.squeeze_on();
 
       switch(m_state) {
          case STATE_SQUEEZE:
             if (is_squeeze) {
                if (m_squeeze_start == 0) m_squeeze_start = time;
                
-               // 期間中「最小」のBB幅を常に記録
-               double current_width = m_bb.upper() - m_bb.lower();
+               double current_width = m_sqz.bb_upper() - m_sqz.bb_lower();
                if (current_width < m_min_width) {
                   m_min_width = current_width;
-                  m_fixed_upper = m_bb.upper();
-                  m_fixed_lower = m_bb.lower();
+                  m_fixed_upper = m_sqz.bb_upper();
+                  m_fixed_lower = m_sqz.bb_lower();
                }
             } else {
-               // スクイーズ終了 -> WAITへ
                if (m_squeeze_start != 0) {
                   m_state = STATE_WAIT;
                   double offset = m_min_width * m_bb_mult;
@@ -107,28 +102,38 @@ public:
          case STATE_WAIT:
             if (bar.close > m_break_lvl_up || bar.close < m_break_lvl_down) {
                m_state = STATE_BREAK;
-               m_count = 1; // ブレイクと同時にカウント1開始
+               m_count = 1;
                m_tracking_val = bar.close;
-               m_zig.reset(); // カウント管理のためZigZagをこの瞬間にリフレッシュ
-               m_zig.set_threshold(m_min_width * m_zig_mult); // BB幅ベースの閾値を設定
+               m_zig.reset();
+               m_zig.set_threshold(m_min_width * m_zig_mult);
                
-               // ブレイク方向を初期方向としてZigZagを開始
                int init_dir = (bar.close > m_break_lvl_up) ? 1 : -1;
                m_zig.initialize_peak(bar, init_dir);
             } else if (is_squeeze) {
                m_state = STATE_SQUEEZE;
-               m_squeeze_start = time; // 現在の時間を新しい開始点とする
-               m_min_width = m_bb.upper() - m_bb.lower();
-               m_fixed_upper = m_bb.upper();
-               m_fixed_lower = m_bb.lower();
+               m_squeeze_start = time;
+               m_min_width = m_sqz.bb_upper() - m_sqz.bb_lower();
+               m_fixed_upper = m_sqz.bb_upper();
+               m_fixed_lower = m_sqz.bb_lower();
             }
             break;
 
          case STATE_BREAK:
-            if (m_zig.new_peak_occurred()) {
+            if (is_squeeze) {
+               // カウント中に再度スクイーズになった場合は、新しいレンジとしてリセット
+               m_state = STATE_SQUEEZE;
+               m_count = 0;
+               m_squeeze_start = time;
+               m_min_width = m_sqz.bb_upper() - m_sqz.bb_lower();
+               m_fixed_upper = m_sqz.bb_upper();
+               m_fixed_lower = m_sqz.bb_lower();
+               m_break_lvl_up = 0;
+               m_break_lvl_down = 0;
+               m_zig.reset(); 
+            } else if (m_zig.new_peak_occurred()) {
                m_count++;
                if (m_count > 3) {
-                  reset(); // 全てリセットして次のスクイーズ待ちへ
+                  reset();
                }
             } else {
                m_tracking_val = bar.close;
@@ -147,7 +152,6 @@ public:
    datetime squeeze_start() const { return m_squeeze_start; }
    double tracking() const { return m_tracking_val; }
    
-   // ZigZag転換情報のアクセサ
    bool     zig_new_peak()  const { return m_zig.new_peak_occurred(); }
    double   zig_peak_val()  const { return m_zig.last_peak_value(); }
    datetime zig_peak_time() const { return m_zig.last_peak_time(); }
