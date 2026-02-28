@@ -75,7 +75,7 @@ public:
       subscribe_bars(_Symbol, _Period);
       BarType bt(_Symbol, _Period);
       register_indicator_for_bars(bt, m_kc);
-      request_bars(bt, 100); 
+      request_bars(bt, 10000); 
    }
 
    virtual void on_bar(const Bar &bar) override { _draw_historical(bar); }
@@ -86,16 +86,13 @@ private:
    {
       if (m_kc.initialized())
       {
-         datetime time_sec = (datetime)(bar.ts_event / 1000000000LL);
+         datetime time_sec = (datetime)(bar.ts_init / 1000000000LL);
          int idx = iBarShift(_Symbol, _Period, time_sec, false);
-         int buf_size = ArraySize(MiddleBuffer);
+         if (idx < 0) return;
 
-         if(idx >= 0 && idx < buf_size)
-         {
-            UpperBuffer[idx]  = m_kc.upper();
-            MiddleBuffer[idx] = m_kc.middle();
-            LowerBuffer[idx]  = m_kc.lower();
-         }
+         UpperBuffer[idx]  = m_kc.upper();
+         MiddleBuffer[idx] = m_kc.middle();
+         LowerBuffer[idx]  = m_kc.lower();
       }
    }
 };

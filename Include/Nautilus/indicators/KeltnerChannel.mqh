@@ -138,35 +138,38 @@ public:
             m_ma_middle = (typical - m_ma_middle) * alpha + m_ma_middle;
       }
       
-      // Update Range MA（ATR 用独立リングバッファ）
+      // Update Range MA（ATR 用独立リングバッファ・純粋 SMA ロジック）
       m_range_ma_sum -= m_range_window[m_range_idx];
       m_range_window[m_range_idx] = range_val;
       m_range_ma_sum += range_val;
       m_range_idx = (m_range_idx + 1) % m_atr_period;
       if (m_range_count < m_atr_period) m_range_count++;
       
-      if (m_count < m_period) m_count++;
-      
+      if (m_count < m_period + m_atr_shift + 1) m_count++;
       m_prev_close = bar.close;
       
-      // ATR 確定値を履歴に保存（shift 参照用）
+      // 1. ATR の現在値を取得 (SMA/EMA 切替にかかわらず独立計算)
+      double avg_range_now = 0;
       if (m_range_count >= m_atr_period)
-      {
-         double avg_range_now = m_range_ma_sum / m_atr_period;
-         m_atr_history[m_atr_hist_idx] = avg_range_now;
-         m_atr_hist_idx = (m_atr_hist_idx + 1) % (m_atr_shift + 1);
-      }
-      
+         avg_range_now = m_range_ma_sum / m_atr_period;
+
+      // 2. ATR を履歴バッファに保存（シフト参照用）
+      m_atr_history[m_atr_hist_idx] = avg_range_now;
+      m_atr_hist_idx = (m_atr_hist_idx + 1) % (m_atr_shift + 1);
+
+      // 3. バンド計算（期間および履歴が十分な場合のみ）
       if (m_count >= m_period && m_range_count >= m_atr_period)
       {
-         // shift=0: 直前に書き込んだ値（最新）
-         // shift=N: N 本前の ATR 値
+         // 履歴インデックス m_atr_hist_idx は「次に書き込む場所」であるため、
+         // 最新データは (m_atr_hist_idx - 1) にある。
+         // shift 分だけ古いデータは (m_atr_hist_idx - 1 - m_atr_shift) にある。
          int hist_size = m_atr_shift + 1;
-         int read_idx  = (m_atr_hist_idx - 1 - m_atr_shift + hist_size * 2) % hist_size;
+         int read_idx  = (m_atr_hist_idx - 1 - m_atr_shift + hist_size * 10) % hist_size;
          double avg_range = m_atr_history[read_idx];
-         // 履歴がまだ shift 分だけ溜まっていない場合は初期化中
-         if (avg_range == 0.0) return;
-         
+
+         // 履歴値が 0 であればまだ初期化中
+         if (avg_range <= 0.0) return;
+
          m_initialized  = true;
          m_middle_val   = m_ma_middle;
          m_upper_val    = m_middle_val + (m_multiplier * avg_range);

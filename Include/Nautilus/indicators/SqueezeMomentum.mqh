@@ -36,6 +36,8 @@ private:
    int      m_kc_atr_period; // KC ATR 期間
    int      m_kc_atr_shift;  // KC ATR シフト
    bool     m_kc_use_atr;    // KC: ATR 使用フラグ（false=High-Low）
+   ENUM_MA_METHOD m_ma_method; // SMA または EMA
+
 
    //--- 必要なウィンドウ長
    int      m_window;        // MathMax(bb_period, kc_period, kc_atr_period)
@@ -51,6 +53,8 @@ private:
    int      m_kc_idx;
    double   m_kc_sum;
    int      m_kc_count;
+   double   m_bb_ma;         // BB 中心線 現値
+   double   m_kc_ma;         // KC 中心線 現値
 
    //--- KC ATR 用リングバッファ（ATR期間分）
    double   m_kc_atr_window[];
@@ -159,14 +163,15 @@ private:
 public:
    CSqueezeMomentum(int bb_period = 20, double bb_mult = 2.0,
                     int kc_period = 20, double kc_mult = 1.5,
-                    bool kc_use_atr = true, int kc_atr_period = 0, int kc_atr_shift = 0)
+                    bool kc_use_atr = true, int kc_atr_period = 0, int kc_atr_shift = 0,
+                    ENUM_MA_METHOD method = MODE_SMA)
       : m_bb_period(bb_period), m_bb_mult(bb_mult),
         m_kc_period(kc_period), m_kc_mult(kc_mult),
         m_kc_atr_period(kc_atr_period > 0 ? kc_atr_period : kc_period),
         m_kc_atr_shift(kc_atr_shift >= 0 ? kc_atr_shift : 0),
-        m_kc_use_atr(kc_use_atr),
-        m_bb_idx(0), m_bb_sum(0), m_bb_count(0),
-        m_kc_idx(0), m_kc_sum(0), m_kc_count(0),
+        m_kc_use_atr(kc_use_atr), m_ma_method(method),
+        m_bb_idx(0), m_bb_sum(0), m_bb_count(0), m_bb_ma(0),
+        m_kc_idx(0), m_kc_sum(0), m_kc_count(0), m_kc_ma(0),
         m_kc_atr_idx(0), m_kc_atr_sum(0), m_kc_atr_count(0),
         m_kc_prev_close(0), m_kc_atr_hist_idx(0),
         m_hl_idx(0), m_hl_count(0),
@@ -197,8 +202,8 @@ public:
       ArrayFill(m_lows,           0, m_kc_period,      0.0);
       ArrayFill(m_src,            0, m_kc_period,      0.0);
       ArrayFill(m_src_buf,        0, m_kc_period,      0.0);
-      m_bb_idx       = 0; m_bb_sum  = 0; m_bb_count  = 0;
-      m_kc_idx       = 0; m_kc_sum  = 0; m_kc_count  = 0;
+      m_bb_idx       = 0; m_bb_sum  = 0; m_bb_count  = 0; m_bb_ma = 0;
+      m_kc_idx       = 0; m_kc_sum  = 0; m_kc_count  = 0; m_kc_ma = 0;
       m_kc_atr_idx   = 0; m_kc_atr_sum = 0; m_kc_atr_count = 0;
       m_kc_prev_close = 0; m_kc_atr_hist_idx = 0;
       m_hl_idx       = 0; m_hl_count  = 0;
@@ -218,38 +223,65 @@ public:
       double typical = (high + low + close) / 3.0;
 
       //---------------------------------------------------------------
-      // 1. Bollinger Bands (SMA of typical, stddev)
+      // 1. Bollinger Bands 中心線 (純粋ロジック)
       //---------------------------------------------------------------
-      m_bb_sum -= m_bb_prices[m_bb_idx];
-      m_bb_prices[m_bb_idx] = typical;
-      m_bb_sum += typical;
-      m_bb_idx = (m_bb_idx + 1) % m_bb_period;
-      if (m_bb_count < m_bb_period) m_bb_count++;
+      if (m_ma_method == MODE_SMA)
+      {
+         m_bb_sum -= m_bb_prices[m_bb_idx];
+         m_bb_prices[m_bb_idx] = typical;
+         m_bb_sum += typical;
+         m_bb_idx = (m_bb_idx + 1) % m_bb_period;
+         if (m_bb_count < m_bb_period) m_bb_count++;
+         m_bb_ma = m_bb_sum / m_bb_count;
+      }
+      else // MODE_EMA
+      {
+         // BB_prices は標準偏差計算のために常に更新
+         m_bb_prices[m_bb_idx] = typical;
+         m_bb_idx = (m_bb_idx + 1) % m_bb_period;
+         if (m_bb_count < m_bb_period) m_bb_count++;
+         
+         double alpha = 2.0 / (m_bb_period + 1.0);
+         if (m_bar_count == 0) m_bb_ma = typical;
+         else m_bb_ma = (typical - m_bb_ma) * alpha + m_bb_ma;
+      }
 
-      double bb_mean = m_bb_sum / m_bb_count;
       double bb_std  = 0.0;
       if (m_bb_count >= m_bb_period)
       {
          double sq = 0.0;
          for (int i = 0; i < m_bb_period; i++)
          {
-            double d = m_bb_prices[i] - bb_mean;
+            double d = m_bb_prices[i] - m_bb_ma;
             sq += d * d;
          }
          bb_std = MathSqrt(sq / m_bb_period);
       }
-      double bb_upper = bb_mean + m_bb_mult * bb_std;
-      double bb_lower = bb_mean - m_bb_mult * bb_std;
+      double bb_upper = m_bb_ma + m_bb_mult * bb_std;
+      double bb_lower = m_bb_ma - m_bb_mult * bb_std;
 
       //---------------------------------------------------------------
-      // 2. Keltner Channel (SMA + ATR または High-Low)
+      // 2. Keltner Channel 中心線 (純粋ロジック)
       //---------------------------------------------------------------
-      // KC SMA（typical）
-      m_kc_sum -= m_kc_prices[m_kc_idx];
-      m_kc_prices[m_kc_idx] = typical;
-      m_kc_sum += typical;
-      m_kc_idx = (m_kc_idx + 1) % m_kc_period;
-      if (m_kc_count < m_kc_period) m_kc_count++;
+      if (m_ma_method == MODE_SMA)
+      {
+         m_kc_sum -= m_kc_prices[m_kc_idx];
+         m_kc_prices[m_kc_idx] = typical;
+         m_kc_sum += typical;
+         m_kc_idx = (m_kc_idx + 1) % m_kc_period;
+         if (m_kc_count < m_kc_period) m_kc_count++;
+         m_kc_ma = m_kc_sum / m_kc_count;
+      }
+      else // MODE_EMA
+      {
+         m_kc_prices[m_kc_idx] = typical;
+         m_kc_idx = (m_kc_idx + 1) % m_kc_period;
+         if (m_kc_count < m_kc_period) m_kc_count++;
+         
+         double alpha = 2.0 / (m_kc_period + 1.0);
+         if (m_bar_count == 0) m_kc_ma = typical;
+         else m_kc_ma = (typical - m_kc_ma) * alpha + m_kc_ma;
+      }
 
       // KC ATR（または High-Low）
       double range_val;
@@ -275,7 +307,7 @@ public:
       m_kc_atr_idx = (m_kc_atr_idx + 1) % m_kc_atr_period;
       if (m_kc_atr_count < m_kc_atr_period) m_kc_atr_count++;
 
-      double kc_mid   = m_kc_sum / m_kc_count;
+      double kc_mid   = m_kc_ma;
       
       // ATR 確定値を履歴に保存（shift 参照用）
       if (m_kc_atr_count >= m_kc_atr_period)

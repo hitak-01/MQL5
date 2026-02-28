@@ -36,6 +36,7 @@ input double KC_Multiplier    = 1.5;   // KC乗数
 input bool   KC_Use_ATR       = true;  // KC: ATR使用(false=High-Low)
 input int    KC_ATR_Period    = 0;     // KC ATR期間(0=KC期間と同じ)
 input int    KC_ATR_Shift     = 0;     // KC ATRシフト(0=当期,1=1本前,...)
+input ENUM_MA_METHOD MA_Method      = MODE_SMA; // 平滑化方式 (SMA/EMA)
 
 #include <Nautilus/core.mqh>
 #include <Nautilus/Trader_Backfill.mqh>
@@ -60,10 +61,10 @@ private:
    CSqueezeMomentum *m_sqz;
 
 public:
-   SqueezeMomentumStrategy(int bb_p, double bb_m, int kc_p, double kc_m, bool kc_atr, int kc_atr_p, int kc_atr_s)
+   SqueezeMomentumStrategy(int bb_p, double bb_m, int kc_p, double kc_m, bool kc_atr, int kc_atr_p, int kc_atr_s, ENUM_MA_METHOD method)
       : Actor("SqueezeMomentumActor")
    {
-      m_sqz = new CSqueezeMomentum(bb_p, bb_m, kc_p, kc_m, kc_atr, kc_atr_p, kc_atr_s);
+      m_sqz = new CSqueezeMomentum(bb_p, bb_m, kc_p, kc_m, kc_atr, kc_atr_p, kc_atr_s, method);
    }
 
    ~SqueezeMomentumStrategy()
@@ -76,7 +77,7 @@ public:
       subscribe_bars(_Symbol, _Period);
       BarType bt(_Symbol, _Period);
       register_indicator_for_bars(bt, m_sqz);
-      request_bars(bt, 200);
+      request_bars(bt, 10000);
    }
 
    virtual void on_bar(const Bar &bar) override                         { _draw(bar); }
@@ -127,7 +128,7 @@ int OnInit()
 
    g_actor = new SqueezeMomentumStrategy(BB_Period, BB_Multiplier,
                                           KC_Period, KC_Multiplier,
-                                          KC_Use_ATR, KC_ATR_Period, KC_ATR_Shift);
+                                          KC_Use_ATR, KC_ATR_Period, KC_ATR_Shift, MA_Method);
    g_trader.add_actor(g_actor);
 
    return INIT_SUCCEEDED;
