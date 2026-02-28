@@ -26,10 +26,15 @@ input double BB_BREAK_M   = 1.5;
 input double ZIG_MULT     = 0.5;    // ZigZag閾値 = BB幅 × ZIG_MULT
 input int    Request_Bars = 5000;
 
+//--- UI Settings (Colors and Sizes)
+input string Unique_ID     = "1";      // Instance Unique ID
 input color  Col_Range     = clrAqua;  // Range Line Color
+input int    Wid_Range     = 1;        // Range Line Width
 input color  Col_BreakLine = clrRed;   // Break Line Color
+input int    Wid_BreakLine = 1;        // Break Line Width
 input color  Col_ZigMain   = clrGold;  // Zig Point Color
 input color  Col_ZigBreak  = clrRed;   // Break-side Zig Point Color
+input int    Siz_Zig       = 12;       // Zig Point Size
 
 #include <Nautilus/core.mqh>
 #include <Nautilus/Trader_Backfill.mqh>
@@ -47,6 +52,7 @@ private:
    int          m_prev_state;
    int          m_prev_count;
    
+   string       m_prefix;
    string       m_active_up_name;
    string       m_active_lo_name;
    string       m_active_bup_name;
@@ -56,6 +62,7 @@ public:
    RangeBreakActor() : Actor("RangeBreakActor"), m_init_done(false), m_prev_state(-1), m_prev_count(0)
    {
       m_logic = new CRangeBreak(BB_Period, BB_Dev, KC_Mult, BB_BREAK_M, ZIG_MULT);
+      m_prefix = "RB_" + Unique_ID + "_";
       _clear_active_names();
    }
    
@@ -106,10 +113,10 @@ private:
       // WAITに入った瞬間に、スクイーズ開始点からの完全な水平ラインを描画開始
       if (current_state == STATE_WAIT && m_prev_state == STATE_SQUEEZE) {
          string ts = TimeToString(m_logic.squeeze_start(), TIME_DATE|TIME_MINUTES|TIME_SECONDS);
-         m_active_up_name = "RB_RangeUp_" + ts;
-         m_active_lo_name = "RB_RangeLo_" + ts;
-         m_active_bup_name = "RB_BreakUp_" + ts;
-         m_active_blo_name = "RB_BreakLo_" + ts;
+         m_active_up_name = m_prefix + "RangeUp_" + ts;
+         m_active_lo_name = m_prefix + "RangeLo_" + ts;
+         m_active_bup_name = m_prefix + "BreakUp_" + ts;
+         m_active_blo_name = m_prefix + "BreakLo_" + ts;
          
          datetime t0 = m_logic.squeeze_start();
          double p_up = m_logic.upper();
@@ -117,10 +124,10 @@ private:
          double b_up = m_logic.break_up();
          double b_lo = m_logic.break_dn();
          
-         _create_hline(m_active_up_name, t0, time, p_up, Col_Range, STYLE_SOLID);
-         _create_hline(m_active_lo_name, t0, time, p_lo, Col_Range, STYLE_SOLID);
-         _create_hline(m_active_bup_name, t0, time, b_up, Col_BreakLine, STYLE_DOT);
-         _create_hline(m_active_blo_name, t0, time, b_lo, Col_BreakLine, STYLE_DOT);
+         _create_hline(m_active_up_name, t0, time, p_up, Col_Range, STYLE_SOLID, Wid_Range);
+         _create_hline(m_active_lo_name, t0, time, p_lo, Col_Range, STYLE_SOLID, Wid_Range);
+         _create_hline(m_active_bup_name, t0, time, b_up, Col_BreakLine, STYLE_DOT, Wid_BreakLine);
+         _create_hline(m_active_blo_name, t0, time, b_lo, Col_BreakLine, STYLE_DOT, Wid_BreakLine);
       }
 
       // 進行中 (WAIT) は現在のバーまで水平のまま延長
@@ -159,7 +166,7 @@ private:
          string ts = TimeToString(zig_time, TIME_DATE|TIME_MINUTES|TIME_SECONDS);
          
          // 確定した点にドットを描画
-         _draw_dot("RB_Dot_ZigPeak_" + ts, zig_time, zig_val, col);
+         _draw_dot(m_prefix + "ZigPeak_" + ts, zig_time, zig_val, col, Siz_Zig);
       }
 
       // ロジックがリセット（SQUEEZEに戻った）されたら名前をクリアして延長を止める
@@ -171,11 +178,12 @@ private:
       m_prev_count = current_count;
    }
 
-   void _create_hline(string name, datetime t1, datetime t2, double price, color col, ENUM_LINE_STYLE style) {
+   void _create_hline(string name, datetime t1, datetime t2, double price, color col, ENUM_LINE_STYLE style, int width) {
       if(ObjectFind(0, name) < 0) {
          ObjectCreate(0, name, OBJ_TREND, 0, t1, price, t2, price);
          ObjectSetInteger(0, name, OBJPROP_COLOR, col);
          ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+         ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
          ObjectSetInteger(0, name, OBJPROP_RAY_RIGHT, false);
       }
    }
@@ -187,12 +195,12 @@ private:
       }
    }
    
-   void _draw_dot(string name, datetime time, double price, color col) {
+   void _draw_dot(string name, datetime time, double price, color col, int size) {
       if(ObjectFind(0, name) < 0) {
          ObjectCreate(0, name, OBJ_TEXT, 0, time, price);
          ObjectSetString(0, name, OBJPROP_TEXT, "●");
          ObjectSetInteger(0, name, OBJPROP_COLOR, col);
-         ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 12);
+         ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size);
          ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_CENTER);
       }
    }
@@ -219,7 +227,8 @@ int OnInit()
 
 void OnDeinit(const int reason)
 {
-   ObjectsDeleteAll(0, "RB_");
+   string prefix = "RB_" + Unique_ID + "_";
+   ObjectsDeleteAll(0, prefix);
    if(g_trader != NULL) { delete g_trader; g_trader = NULL; }
    if(g_data_client != NULL) { delete g_data_client; g_data_client = NULL; }
    MessageBus::ReleaseInstance();

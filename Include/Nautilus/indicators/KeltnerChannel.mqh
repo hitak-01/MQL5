@@ -16,30 +16,40 @@
  * Range: ATR (True Range) or Average Range (High-Low)
  * Upper: Middle + (Multiplier * Range)
  * Lower: Middle - (Multiplier * Range)
+ *
+ * atr_period : ATR の平均化期間（0 = Middle と同じ period を使用）
+ * atr_shift  : ATR のシフト（0=当期, 1=1本前, ...）
  */
 class CKeltnerChannel : public CIndicator
 {
 private:
-   int               m_period;
+   int               m_period;       // Middle MA 期間
    double            m_multiplier;
    ENUM_MA_METHOD    m_ma_method;
    bool              m_use_atr;
+   int               m_atr_period;   // ATR 平均化期間
+   int               m_atr_shift;    // ATR シフト（0=当期）
    
    // Internal state
    double            m_ma_middle;
    double            m_prev_close;
    double            m_range_ma_sum; 
    
-   // Ring Buffer for Range (TR or High-Low)
+   // Ring Buffer for Range (ATR period 分確保)
    double            m_range_window[];
    int               m_range_idx;
+   int               m_range_count;  // ATR用カウント
+   
+   // Shift 用の ATR 値履歴（atr_shift 分確保）
+   double            m_atr_history[];
+   int               m_atr_hist_idx;
    
    // Ring Buffer for Middle MA if it's SMA
    double            m_middle_window[];
    int               m_middle_idx;
    double            m_middle_sum;
    
-   int               m_count;
+   int               m_count;        // Middle MA 用カウント
    bool              m_initialized;
    bool              m_has_inputs;
    
@@ -65,32 +75,43 @@ private:
    }
 
 public:
-   CKeltnerChannel(int period, double multiplier, ENUM_MA_METHOD method = MODE_EMA, bool use_atr = true) 
+   // atr_period=0 の場合は period と同じ値を使用
+   // atr_shift=0  の場合はシフトなし（当期 ATR を使用）
+   CKeltnerChannel(int period, double multiplier, ENUM_MA_METHOD method = MODE_EMA, bool use_atr = true,
+                   int atr_period = 0, int atr_shift = 0)
       : m_period(period), m_multiplier(multiplier), m_ma_method(method), m_use_atr(use_atr),
+        m_atr_period(atr_period > 0 ? atr_period : period),
+        m_atr_shift(atr_shift >= 0 ? atr_shift : 0),
         m_ma_middle(0), m_prev_close(0), m_range_ma_sum(0),
-        m_range_idx(0), m_middle_idx(0), m_middle_sum(0), m_count(0), m_initialized(false), m_has_inputs(false)
+        m_range_idx(0), m_range_count(0), m_atr_hist_idx(0),
+        m_middle_idx(0), m_middle_sum(0), m_count(0), m_initialized(false), m_has_inputs(false)
    {
-      ArrayResize(m_range_window, m_period);
+      ArrayResize(m_range_window, m_atr_period);
       ArrayResize(m_middle_window, m_period);
+      // shift 用履歴: shift=0 でも最低1個確保
+      ArrayResize(m_atr_history, m_atr_shift + 1);
       reset();
    }
 
    virtual void reset() override
    {
-      ArrayFill(m_range_window, 0, m_period, 0.0);
-      ArrayFill(m_middle_window, 0, m_period, 0.0);
-      m_range_idx = 0;
-      m_middle_idx = 0;
-      m_middle_sum = 0;
-      m_count = 0;
-      m_ma_middle = 0;
-      m_prev_close = 0;
+      ArrayFill(m_range_window,  0, m_atr_period,       0.0);
+      ArrayFill(m_middle_window, 0, m_period,            0.0);
+      ArrayFill(m_atr_history,   0, m_atr_shift + 1,    0.0);
+      m_range_idx    = 0;
+      m_range_count  = 0;
+      m_atr_hist_idx = 0;
+      m_middle_idx   = 0;
+      m_middle_sum   = 0;
+      m_count        = 0;
+      m_ma_middle    = 0;
+      m_prev_close   = 0;
       m_range_ma_sum = 0;
-      m_initialized = false;
-      m_has_inputs = false;
-      m_middle_val = 0;
-      m_upper_val = 0;
-      m_lower_val = 0;
+      m_initialized  = false;
+      m_has_inputs   = false;
+      m_middle_val   = 0;
+      m_upper_val    = 0;
+      m_lower_val    = 0;
    }
 
    virtual void handle_bar(const Bar &bar) override
@@ -117,23 +138,39 @@ public:
             m_ma_middle = (typical - m_ma_middle) * alpha + m_ma_middle;
       }
       
-      // Update Range MA
+      // Update Range MA（ATR 用独立リングバッファ）
       m_range_ma_sum -= m_range_window[m_range_idx];
       m_range_window[m_range_idx] = range_val;
       m_range_ma_sum += range_val;
-      m_range_idx = (m_range_idx + 1) % m_period;
+      m_range_idx = (m_range_idx + 1) % m_atr_period;
+      if (m_range_count < m_atr_period) m_range_count++;
       
       if (m_count < m_period) m_count++;
       
       m_prev_close = bar.close;
       
-      if (m_count >= m_period)
+      // ATR 確定値を履歴に保存（shift 参照用）
+      if (m_range_count >= m_atr_period)
       {
-         m_initialized = true;
-         m_middle_val = m_ma_middle;
-         double avg_range = m_range_ma_sum / m_period;
-         m_upper_val = m_middle_val + (m_multiplier * avg_range);
-         m_lower_val = m_middle_val - (m_multiplier * avg_range);
+         double avg_range_now = m_range_ma_sum / m_atr_period;
+         m_atr_history[m_atr_hist_idx] = avg_range_now;
+         m_atr_hist_idx = (m_atr_hist_idx + 1) % (m_atr_shift + 1);
+      }
+      
+      if (m_count >= m_period && m_range_count >= m_atr_period)
+      {
+         // shift=0: 直前に書き込んだ値（最新）
+         // shift=N: N 本前の ATR 値
+         int hist_size = m_atr_shift + 1;
+         int read_idx  = (m_atr_hist_idx - 1 - m_atr_shift + hist_size * 2) % hist_size;
+         double avg_range = m_atr_history[read_idx];
+         // 履歴がまだ shift 分だけ溜まっていない場合は初期化中
+         if (avg_range == 0.0) return;
+         
+         m_initialized  = true;
+         m_middle_val   = m_ma_middle;
+         m_upper_val    = m_middle_val + (m_multiplier * avg_range);
+         m_lower_val    = m_middle_val - (m_multiplier * avg_range);
       }
    }
 

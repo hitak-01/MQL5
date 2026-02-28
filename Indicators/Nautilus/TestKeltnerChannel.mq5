@@ -32,10 +32,12 @@
 #property indicator_width3  1
 
 //--- Inputs
-input int            PERIOD_VAL     = 10;
-input double         MULTIPLIER_VAL = 2.0;
-input bool           USE_ATR_VAL    = true;
-input ENUM_MA_METHOD MA_MODE_VAL    = MODE_SMA;
+input int            KC_Period        = 10;
+input double         KC_Multiplier    = 2.0;
+input bool           KC_Use_ATR       = true;
+input ENUM_MA_METHOD KC_MA_Method     = MODE_SMA;
+input int            ATR_Period       = 0;   // ATR期間(0=KC_Periodと同じ)
+input int            ATR_Shift        = 0;   // ATRシフト(0=当期,1=1本前,...)
 
 #include <Nautilus/core.mqh>
 #include <Nautilus/Trader_Backfill.mqh>
@@ -57,9 +59,10 @@ private:
    CKeltnerChannel *m_kc;
 
 public:
-   KeltnerChannelStrategy(int p, double m, ENUM_MA_METHOD mode, bool atr) : Actor("KeltnerChannelActor")
+   KeltnerChannelStrategy(int p, double m, ENUM_MA_METHOD mode, bool atr, int atr_period, int atr_shift)
+      : Actor("KeltnerChannelActor")
    {
-      m_kc = new CKeltnerChannel(p, m, mode, atr);
+      m_kc = new CKeltnerChannel(p, m, mode, atr, atr_period, atr_shift);
    }
    
    ~KeltnerChannelStrategy() 
@@ -114,7 +117,7 @@ int OnInit()
    g_trader = new Trader();
    g_data_client = new DataClient(); 
    
-   g_actor = new KeltnerChannelStrategy(PERIOD_VAL, MULTIPLIER_VAL, MA_MODE_VAL, USE_ATR_VAL); 
+   g_actor = new KeltnerChannelStrategy(KC_Period, KC_Multiplier, KC_MA_Method, KC_Use_ATR, ATR_Period, ATR_Shift); 
    g_trader.add_actor(g_actor); 
    
    return(INIT_SUCCEEDED);
