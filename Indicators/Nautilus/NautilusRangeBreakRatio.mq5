@@ -19,6 +19,11 @@ double CountBuffer[];
 double Dummy1[];
 double Dummy2[];
 
+#include <Nautilus/core.mqh>
+#include <Nautilus/Trader_Backfill.mqh>
+#include <Nautilus/DataClient.mqh>
+#include <Nautilus/Indicators/Patterns/CRangeBreakRatio.mqh>
+
 //--- SQM & Range Parameters
 input int    BB_Period        = 20;    // BB期間
 input double BB_Multiplier    = 2.0;   // BB乗数
@@ -31,6 +36,7 @@ input double ZIG_MULT         = 0.5;   // ZigZag閾値 (BB幅 * ZIG_MULT)
 input int    KC_ATR_Period    = 0;     // KC ATR期間(0=KC期間と同じ)
 input int    KC_ATR_Shift     = 0;     // KC ATRシフト
 input ENUM_MA_METHOD MA_Method      = MODE_SMA; // 平滑化方式 (SMA/EMA)
+input ENUM_BREAK_SOURCE Break_Source = BREAK_SOURCE_CLOSE; // ブレイク判定ソース
 input int    Request_Bars     = 10000;
 
 //--- UI Settings (Colors and Sizes)
@@ -42,11 +48,6 @@ input int    Wid_BreakLine = 1;         // Break Line Width
 input color  Col_ZigMain   = clrGold;   // Zig Point Color
 input color  Col_ZigBreak  = clrRed;    // Break-side Zig Point Color
 input int    Siz_Zig       = 12;        // Zig Point Size
-
-#include <Nautilus/core.mqh>
-#include <Nautilus/Trader_Backfill.mqh>
-#include <Nautilus/DataClient.mqh>
-#include <Nautilus/Indicators/Patterns/CRangeBreakRatio.mqh>
 
 // Global variables
 Trader      *g_trader      = NULL;
@@ -70,7 +71,7 @@ public:
    RangeBreakRatioActor() : Actor("RangeBreakRatioActor"), m_init_done(false), m_prev_state(-1), m_prev_count(0)
    {
       m_logic = new CRangeBreakRatio(BB_Period, BB_Multiplier, KC_Period, KC_Multiplier, KC_Use_ATR,
-                                     BB_BREAK_M, ZIG_MULT, KC_ATR_Period, KC_ATR_Shift, MA_Method, SQZ_Threshold);
+                                     BB_BREAK_M, ZIG_MULT, KC_ATR_Period, KC_ATR_Shift, MA_Method, SQZ_Threshold, Break_Source);
       m_prefix = "RBR_" + Unique_ID + "_";
       _clear_active_names();
    }
@@ -135,7 +136,7 @@ private:
       }
 
       // 進行中は延長
-      if (current_state == STATE_WAIT) {
+      if (current_state == (int)STATE_WAIT) {
          _extend_hline(m_active_up_name, time, m_logic.upper());
          _extend_hline(m_active_lo_name, time, m_logic.lower());
          _extend_hline(m_active_bup_name, time, m_logic.break_up());
@@ -143,7 +144,7 @@ private:
       }
 
       // ブレイク確定で固定
-      if (current_state == STATE_BREAK && m_prev_state == STATE_WAIT) {
+      if (current_state == (int)STATE_BREAK && m_prev_state == (int)STATE_WAIT) {
          _extend_hline(m_active_up_name, time, m_logic.upper());
          _extend_hline(m_active_lo_name, time, m_logic.lower());
          _extend_hline(m_active_bup_name, time, m_logic.break_up());
@@ -152,14 +153,14 @@ private:
       }
 
       // ZigZagドット
-      if (current_state == STATE_BREAK && m_logic.zig_new_peak()) {
+      if (current_state == (int)STATE_BREAK && m_logic.zig_new_peak()) {
          datetime z_t = m_logic.zig_peak_time();
          double   z_v = m_logic.zig_peak_val();
          int      z_d = m_logic.zig_peak_dir();
          bool     is_up = m_logic.is_break_up();
          
          color col = Col_ZigMain;
-         if (current_count == 2) {
+         if (current_count <= 2) { // 最初のピーク確定（カウント1〜2）を確実に赤く
             if (is_up && z_d == -1) col = Col_ZigBreak;
             if (!is_up && z_d == 1) col = Col_ZigBreak;
          }

@@ -14,6 +14,14 @@ enum ENUM_RANGE_STATE {
 };
 #endif
 
+#ifndef __ENUM_BREAK_SOURCE_DEFINED__
+#define __ENUM_BREAK_SOURCE_DEFINED__
+enum ENUM_BREAK_SOURCE {
+   BREAK_SOURCE_CLOSE,
+   BREAK_SOURCE_HIGHLOW
+};
+#endif
+
 /**
  * CRangeBreakRatio
  * 比率ベースのスクイーズ判定を使用してレンジブレイクを検出
@@ -25,6 +33,7 @@ private:
    CPriceZigZag*          m_zig;
 
    ENUM_RANGE_STATE  m_state;
+   ENUM_BREAK_SOURCE m_break_source;
    int               m_count;
    
    datetime          m_squeeze_start;
@@ -38,13 +47,15 @@ private:
    double            m_bb_mult;
    double            m_zig_mult;
    double            m_tracking_val; 
+   bool              m_is_up; // ブレイク方向を固定
    bool              m_init;
 
 public:
    CRangeBreakRatio(int bb_p, double bb_k, int kc_p, double kc_m, bool kc_atr, double bb_m, double zig_m,
-                    int atr_p = 0, int atr_s = 0, ENUM_MA_METHOD method = MODE_SMA, double ratio_thresh = 1.0) 
-      : m_bb_mult(bb_m), m_zig_mult(zig_m), m_state(STATE_SQUEEZE), m_count(0), 
-        m_squeeze_start(0), m_min_width(DBL_MAX), m_init(false)
+                    int atr_p = 0, int atr_s = 0, ENUM_MA_METHOD method = MODE_SMA, double ratio_thresh = 1.0,
+                    ENUM_BREAK_SOURCE break_src = BREAK_SOURCE_CLOSE) 
+      : m_bb_mult(bb_m), m_zig_mult(zig_m), m_state(STATE_SQUEEZE), m_break_source(break_src), m_count(0), 
+        m_squeeze_start(0), m_min_width(DBL_MAX), m_is_up(false), m_init(false)
    {
       m_sqz = new CSqueezeMomentumRatio(bb_p, bb_k, kc_p, kc_m, kc_atr, atr_p, atr_s, method, ratio_thresh);
       m_zig = new CPriceZigZag(0.001);
@@ -67,6 +78,7 @@ public:
       m_fixed_upper = 0; m_fixed_lower = 0;
       m_break_lvl_up = 0; m_break_lvl_down = 0;
       m_tracking_val = EMPTY_VALUE;
+      m_is_up = false;
       m_init = false;
    }
 
@@ -100,13 +112,27 @@ public:
             break;
 
          case STATE_WAIT:
-            if (bar.close > m_break_lvl_up || bar.close < m_break_lvl_down) {
+         {
+            bool is_broken = false;
+            double tracking_p = bar.close;
+            bool direction_up = false;
+            
+            if (m_break_source == BREAK_SOURCE_CLOSE) {
+               if (bar.close > m_break_lvl_up) { is_broken = true; direction_up = true; }
+               else if (bar.close < m_break_lvl_down) { is_broken = true; direction_up = false; }
+            } else {
+               if (bar.high > m_break_lvl_up) { is_broken = true; direction_up = true; tracking_p = bar.high; }
+               else if (bar.low < m_break_lvl_down) { is_broken = true; direction_up = false; tracking_p = bar.low; }
+            }
+
+            if (is_broken) {
                m_state = STATE_BREAK;
                m_count = 1;
-               m_tracking_val = bar.close;
+               m_is_up = direction_up; // ブレイク方向を初回に固定
+               m_tracking_val = tracking_p;
                m_zig.reset();
                m_zig.set_threshold(m_min_width * m_zig_mult);
-               m_zig.initialize_peak(bar, (bar.close > m_break_lvl_up) ? 1 : -1);
+               m_zig.initialize_peak(bar, m_is_up ? 1 : -1);
             } else if (is_squeeze) {
                m_state = STATE_SQUEEZE;
                m_squeeze_start = time;
@@ -115,6 +141,7 @@ public:
                m_fixed_lower = m_sqz.bb_lower();
             }
             break;
+         }
 
          case STATE_BREAK:
             if (is_squeeze) {
@@ -142,7 +169,7 @@ public:
    double lower()  const { return m_fixed_lower; }
    double break_up() const { return m_break_lvl_up; }
    double break_dn() const { return m_break_lvl_down; }
-   bool   is_break_up() const { return (m_state == STATE_BREAK && m_tracking_val > m_break_lvl_up); }
+   bool   is_break_up() const { return m_is_up; } // 固定された方向を返す
    datetime squeeze_start() const { return m_squeeze_start; }
    double tracking() const { return m_tracking_val; }
    
