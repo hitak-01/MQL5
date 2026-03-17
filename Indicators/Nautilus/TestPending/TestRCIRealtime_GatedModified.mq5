@@ -237,7 +237,7 @@ int OnCalculate(const int rates_total,
    // これにより request_bars も、それに対するコールバックも一切発生させない。
    if(!s_started)
    {
-      if(_CheckIndexGate())
+      if(_CheckBarShift())
       {
          Alert("[START GATE] Index synchronized. Starting Trader now!");
          g_trader.start(); 
@@ -251,26 +251,16 @@ int OnCalculate(const int rates_total,
    }
 
    // 始動後、同期している時だけ handle_tick を実行
-   if(_CheckIndexGate())
+   if(_CheckBarShift())
    {
       g_trader.handle_tick();
-      ChartRedraw();
+    //  ChartRedraw();
    }
    
    return(rates_total);
 }
 
 // ゲート：100本前のバーがチャート上に存在するか
-bool _CheckIndexGate()
-{
-   int total_b = Bars(_Symbol, _Period);
-   if(total_b < 105) return false;
-   
-   datetime t_check = iTime(_Symbol, _Period, 0);
-   if(t_check <= 0) return false;
-   
-   int idx = iBarShift(_Symbol, _Period, t_check, false);
-   
-   // 100本前のバーのインデックスが正しく 100 (またはそれ以上) を返せばOK
-   return (idx >= 0);
-}
+bool _CheckBarShift()
+{ int Valid_Value = iBarShift(_Symbol, _Period, iTime(_Symbol, _Period, 0), false);
+ return (Valid_Value >= 0);}
