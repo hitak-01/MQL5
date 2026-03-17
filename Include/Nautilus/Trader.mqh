@@ -91,9 +91,9 @@ public:
 
       // 1. Publish Ticks/Quotes to MessageBus (Distributed Push)
       if(tick.last > 0)
-         MessageBus::GetInstance().publish("data.trades." + m_symbol, NULL, tick.last, "Trader");
+         MessageBus::GetInstance().publish(TopicTrades(m_symbol), NULL, tick.last, "Trader");
       
-      MessageBus::GetInstance().publish("data.quotes." + m_symbol, NULL, tick.bid, "Trader");
+      MessageBus::GetInstance().publish(TopicQuotes(m_symbol), NULL, tick.bid, "Trader");
 
       // 2. Update all Market Data aggregators (MTF)
       for(int i = 0; i < m_market_datas.Total(); i++)
@@ -103,8 +103,7 @@ public:
          
          if(finalized_bar != NULL)
          {
-            // Unique topic name: data.bars.SYMBOL.PERIOD (to avoid collisions)
-            string topic = StringFormat("data.bars.%s.%s", m_symbol, EnumToString(md.get_period()));
+            string topic = TopicBars(m_symbol, md.get_period());
             
             if(m_diagnostic_mode) PrintFormat("[Trader] Dispatching finalized bar for %s", topic);
             MessageBus::GetInstance().publish(topic, new CBar(*finalized_bar), 0, "Trader");

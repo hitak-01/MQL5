@@ -8,6 +8,7 @@
 
 #include <Object.mqh>
 #include <Arrays\ArrayObj.mqh>
+#include "Topics.mqh"
 class CIndicator;
 /**
  * 1. BASE STRUCTURES
@@ -60,7 +61,7 @@ private:
             if(CheckPointer(s.handler) != POINTER_INVALID) s.handler.on_message(msg);
          }
       }
-      if(StringFind(msg.topic, "data.bars") == 0 && match_count == 0)
+      if(IsBarTopic(msg.topic) && match_count == 0)
          PrintFormat("MessageBus: Topic %s published but 0 subscribers found", msg.topic);
    }
 
@@ -250,17 +251,17 @@ public:
    }
    void subscribe_bars(string symbol, ENUM_TIMEFRAMES period = PERIOD_CURRENT) { 
       ENUM_TIMEFRAMES tf = (period == PERIOD_CURRENT) ? m_timeframe : period;
-      MessageBus::GetInstance().subscribe(StringFormat("data.bars.%s.%s", symbol, EnumToString(tf)), GetPointer(this)); 
+      MessageBus::GetInstance().subscribe(TopicBars(symbol, tf), GetPointer(this)); 
    }
    void subscribe_ticks(string symbol) { 
-      MessageBus::GetInstance().subscribe("data.ticks." + symbol, GetPointer(this)); 
+      MessageBus::GetInstance().subscribe(TopicTicks(symbol), GetPointer(this)); 
    }
    void request_bars(BarType &bt, int limit) {
       // Generate unique request ID using pointer
       string req_id = StringFormat("%p", GetPointer(this));
       
       // Subscribe to unique topic FIRST
-      string topic = StringFormat("data.bars.%s.%s.req_%s", bt.symbol, EnumToString((ENUM_TIMEFRAMES)bt.timeframe), req_id);
+      string topic = TopicBarsRequest(bt.symbol, (ENUM_TIMEFRAMES)bt.timeframe, req_id);
       MessageBus::GetInstance().subscribe(topic, GetPointer(this));
       
       BarRequest req; 
@@ -270,11 +271,11 @@ public:
       req.end_time = 0;
       req.request_id = req_id; // Set ID
       
-      MessageBus::GetInstance().publish("internal.request.bars", new CBarRequest(req), (double)limit);
+      MessageBus::GetInstance().publish(TOPIC_INTERNAL_REQ, new CBarRequest(req), (double)limit);
    }
    void request_bars(BarType &bt, datetime start, datetime end) {
       string req_id = StringFormat("%p", GetPointer(this));
-      string topic = StringFormat("data.bars.%s.%s.req_%s", bt.symbol, EnumToString((ENUM_TIMEFRAMES)bt.timeframe), req_id);
+      string topic = TopicBarsRequest(bt.symbol, (ENUM_TIMEFRAMES)bt.timeframe, req_id);
       MessageBus::GetInstance().subscribe(topic, GetPointer(this));
       
       BarRequest req; 
@@ -284,7 +285,7 @@ public:
       req.end_time = (long)end;
       req.request_id = req_id;
       
-      MessageBus::GetInstance().publish("internal.request.bars", new CBarRequest(req), 0.0);
+      MessageBus::GetInstance().publish(TOPIC_INTERNAL_REQ, new CBarRequest(req), 0.0);
    }
 
    virtual void on_start() {}
@@ -294,10 +295,10 @@ public:
    virtual void on_fault() {}
 
    virtual void on_message(const Message &msg) override {
-      if(StringFind(msg.topic, "data.bars.") == 0) {
+      if(IsBarTopic(msg.topic)) {
          // PrintFormat("Actor %s: Received bar topic %s", m_actor_id, msg.topic);
          CBar *b_obj = (CBar*)msg.data; if(CheckPointer(b_obj) != POINTER_INVALID) handle_bar(b_obj.data, msg.historical, msg.sender_id);
-      } else if(StringFind(msg.topic, "data.ticks.") == 0) {
+      } else if(IsTickTopic(msg.topic)) {
          CTick *t_obj = (CTick*)msg.data; if(CheckPointer(t_obj) != POINTER_INVALID) handle_tick_internal(t_obj.data, t_obj.symbol);
       }
    }

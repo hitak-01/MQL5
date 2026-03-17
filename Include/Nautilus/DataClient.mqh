@@ -15,20 +15,20 @@ public:
   DataClient() {
     MessageBus *bus = MessageBus::GetInstance();
     if(bus != NULL) {
-      bus.subscribe("internal.request.bars", GetPointer(this));
-      bus.subscribe("data.ticks.", GetPointer(this)); // Use tick arrival as a retry trigger
+      bus.subscribe(TOPIC_INTERNAL_REQ, GetPointer(this));
+      bus.subscribe(TOPIC_DATA_TICKS, GetPointer(this)); // Use tick arrival as a retry trigger
     }
     m_retry_queue.FreeMode(true);
-    Print("DataClient: Subscribed to 'internal.request.bars' and ticks for retry");
+    Print("DataClient: Subscribed to '" + TOPIC_INTERNAL_REQ + "' and ticks for retry");
   }
 
   virtual void on_message(const Message &msg) override {
-    if (msg.topic == "internal.request.bars") {
+    if (msg.topic == TOPIC_INTERNAL_REQ) {
       CBarRequest *req_obj = (CBarRequest *)msg.data;
       if (CheckPointer(req_obj) != POINTER_INVALID) {
         process_request(req_obj, (int)msg.value);
       }
-    } else if (StringFind(msg.topic, "data.ticks.") == 0) {
+    } else if (IsTickTopic(msg.topic)) {
       process_retries();
     }
   }
@@ -138,9 +138,9 @@ protected:
     // Use unique topic if request_id is present
     string bar_topic;
     if (request_id != "") {
-        bar_topic = StringFormat("data.bars.%s.%s.req_%s", symbol, EnumToString(resolved_tf), request_id);
+        bar_topic = TopicBarsRequest(symbol, resolved_tf, request_id);
     } else {
-        bar_topic = StringFormat("data.bars.%s.%s", symbol, EnumToString(resolved_tf));
+        bar_topic = TopicBars(symbol, resolved_tf);
     }
     
     MessageBus *bus = MessageBus::GetInstance();

@@ -70,7 +70,7 @@ public:
       if(bus != NULL)
       {
          // Publish consistent CTick object to data.ticks.<symbol>
-         bus.publish("data.ticks." + m_symbol, new CTick(tick, m_symbol), 0, "Trader");
+         bus.publish(TopicTicks(m_symbol), new CTick(tick, m_symbol), 0, "Trader");
       }
       
       for(int i = 0; i < m_market_datas.Total(); i++)
@@ -82,7 +82,7 @@ public:
          {
             if(bus != NULL)
             {
-               string topic = StringFormat("data.bars.%s.%s", m_symbol, EnumToString(md.get_period()));
+               string topic = TopicBars(m_symbol, md.get_period());
                bus.publish(topic, new CBar(*finalized_bar), 0, "Trader", md.is_last_bar_historical());
             }
          }
