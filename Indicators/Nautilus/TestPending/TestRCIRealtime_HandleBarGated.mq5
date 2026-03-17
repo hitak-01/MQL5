@@ -79,7 +79,7 @@ public:
       register_indicator_for_bars(bt, m_rci);
       register_indicator_for_ticks(_Symbol, m_rci);
 
-      request_bars(bt, 100); 
+      request_bars(bt, 100000); 
       PrintFormat("[HandleBarGated] Strategy Started. PERIOD=%d", PERIOD_VAL);
    }
 
@@ -237,7 +237,7 @@ int OnCalculate(const int rates_total,
       }
 
       g_trader.handle_tick();
-      ChartRedraw();
+     // ChartRedraw();
    }
    
    return(rates_total);

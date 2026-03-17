@@ -117,7 +117,7 @@ public:
       register_indicator_for_bars(bt, m_rci);
       register_indicator_for_ticks(_Symbol, m_rci);
 
-      request_bars(bt, 20);
+      request_bars(bt, 100000);
 
       PrintFormat("[PendingTest] USE_PENDING=%s  PERIOD=%d",
                   m_use_pending ? "TRUE" : "FALSE", PERIOD_VAL);
