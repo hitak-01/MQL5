@@ -56,7 +56,7 @@ int OnInit()
     
     // M5とM15のMAが共に上向き(1)のときにUpSignalとする
     g_signal.addSymmetrySignal(g_ma_m5, PERIOD_M5, 1);
-    g_signal.addSymmetrySignal(g_ma_m15, PERIOD_M5, 1);
+    g_signal.addSymmetrySignal(g_ma_m15, PERIOD_M15, 1);
     
     SetIndexBuffer(0, BufferM5Val, INDICATOR_DATA);
     SetIndexBuffer(1, BufferM5Col, INDICATOR_COLOR_INDEX);
@@ -102,7 +102,7 @@ int OnCalculate(const int rates_total, const int prev_calculated, const datetime
         ArrayInitialize(BufferCombVal, EMPTY_VALUE);
     }
     
-    int start = prev_calculated > 0 ? prev_calculated - 1 : 0;
+    int start = prev_calculated > 0 ? prev_calculated  : 0;
 
     for(int i = start; i < rates_total; i++) {
         datetime arbitrary_time = time[i]; 
