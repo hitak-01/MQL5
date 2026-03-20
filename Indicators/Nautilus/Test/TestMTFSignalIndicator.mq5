@@ -4,68 +4,71 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Antigravity AI"
 #property indicator_separate_window 
-#property indicator_buffers 2
-#property indicator_plots   1
+#property indicator_minimum 0
+#property indicator_maximum 4
+#property indicator_buffers 6
+#property indicator_plots   3
 
-#property indicator_label1  "MTF Signal"
+#property indicator_label1  "M5 Signal"
 #property indicator_type1   DRAW_COLOR_ARROW
 #property indicator_color1  clrLime, clrRed, clrGray
-#property indicator_style1  STYLE_SOLID
 #property indicator_width1  2
+
+#property indicator_label2  "M15 Signal"
+#property indicator_type2   DRAW_COLOR_ARROW
+#property indicator_color2  clrLime, clrRed, clrGray
+#property indicator_width2  2
+
+#property indicator_label3  "Combined MTF Signal"
+#property indicator_type3   DRAW_COLOR_ARROW
+#property indicator_color3  clrLime, clrRed, clrGray
+#property indicator_width3  2
 
 #include <nautilus/core.mqh>
 #include <nautilus/MTFSignal.mqh>
 #include <nautilus/signals/MATrendSignal.mqh>
 
+input bool InpIncludeLatest = false; // Include Latest Bar
+
 CMTFSynchronizer *g_sync  = NULL;
 
 // Buffer arrays
-double BufferVal[];
-double BufferCol[];
+double BufferM5Val[], BufferM5Col[];
+double BufferM15Val[], BufferM15Col[];
+double BufferCombVal[], BufferCombCol[];
 
-//+------------------------------------------------------------------+
-//| テスト用MTFシグナル: M5とM15の両方の移動平均トレンドを見る               |
-//+------------------------------------------------------------------+
-class CMyMTFTestSignal : public CMTFSignal {
-private:
-    CMATrendSignal* ma_m5;
-    CMATrendSignal* ma_m15;
-
-public:
-    CMyMTFTestSignal() {
-        ma_m5 = new CMATrendSignal(14);
-        ma_m15 = new CMATrendSignal(14);
-        
-        // MTFSignal のベースクラスの関数でTFと紐づけて登録する
-        add_dependency(ma_m5, PERIOD_M5);
-        add_dependency(ma_m15, PERIOD_M15);
-    }
-    
-    // サブクラスとしてのシグナル計算条件
-    virtual bool isUpSignalMTF(CMTFBarBundle *bundle) override {
-        if(!initialized()) return false;
-        return (ma_m5.value() > ma_m15.value() );
-    }
-
-    virtual bool isDownSignalMTF(CMTFBarBundle *bundle) override {
-        if(!initialized()) return false;
-        return (ma_m5.value() < ma_m15.value() );
-    }
-};
-
-CMyMTFTestSignal *g_signal = NULL;
+CCombinedMTFSignal *g_signal = NULL;
+CMATrendSignal *g_ma_m5 = NULL;
+CMATrendSignal *g_ma_m15 = NULL;
 
 //+------------------------------------------------------------------+
 //| Custom indicator initialization function                         |
 //+------------------------------------------------------------------+
 int OnInit()
 {
-    g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar");
-    g_signal = new CMyMTFTestSignal();
+    g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", InpIncludeLatest);
     
-    SetIndexBuffer(0, BufferVal, INDICATOR_DATA);
-    SetIndexBuffer(1, BufferCol, INDICATOR_COLOR_INDEX);
-    PlotIndexSetInteger(0, PLOT_ARROW, 159); // Dots
+    // シグナルの初期化
+    g_signal = new CCombinedMTFSignal();
+    
+    g_ma_m5 = new CMATrendSignal(14);
+    g_ma_m15 = new CMATrendSignal(14);
+    
+    // M5とM15のMAが共に上向き(1)のときにUpSignalとする
+    g_signal.addSymmetrySignal(g_ma_m5, PERIOD_M5, 1);
+    g_signal.addSymmetrySignal(g_ma_m15, PERIOD_M5, 1);
+    
+    SetIndexBuffer(0, BufferM5Val, INDICATOR_DATA);
+    SetIndexBuffer(1, BufferM5Col, INDICATOR_COLOR_INDEX);
+    SetIndexBuffer(2, BufferM15Val, INDICATOR_DATA);
+    SetIndexBuffer(3, BufferM15Col, INDICATOR_COLOR_INDEX);
+    SetIndexBuffer(4, BufferCombVal, INDICATOR_DATA);
+    SetIndexBuffer(5, BufferCombCol, INDICATOR_COLOR_INDEX);
+    
+    for(int i=0; i<3; i++) {
+        PlotIndexSetInteger(i, PLOT_ARROW, 159);
+        PlotIndexSetDouble(i, PLOT_EMPTY_VALUE, EMPTY_VALUE);
+    }
 
     return(INIT_SUCCEEDED);
 }
@@ -88,40 +91,42 @@ int OnCalculate(const int rates_total, const int prev_calculated, const datetime
 {
     if(rates_total < 1) return(0);
 
-    // MTFデータの同期
-    bool all_ready = g_sync.UpdateAll();
+    
+    if(!g_sync.UpdateAll()){return 0;}
+    
+    
 
-    // 初回ロード完了判定
     if(prev_calculated == 0) {
-        ArrayInitialize(BufferVal, EMPTY_VALUE);
-        if(!all_ready) {
-            return(0); // どれか一つでも計算未完了なら次回Tickへ
-        }
+        ArrayInitialize(BufferM5Val, EMPTY_VALUE);
+        ArrayInitialize(BufferM15Val, EMPTY_VALUE);
+        ArrayInitialize(BufferCombVal, EMPTY_VALUE);
     }
     
     int start = prev_calculated > 0 ? prev_calculated - 1 : 0;
 
-    // Actorを使わずメインの時刻軸に合わせてルックアップと描画を行う
     for(int i = start; i < rates_total; i++) {
         datetime arbitrary_time = time[i]; 
-        
         CMTFBarBundle* bundle = g_sync.SyncAtLevel(arbitrary_time);
         
         if(bundle != NULL) {
             g_signal.handle_bar_mtf(bundle);
             
             if(g_signal.initialized()) {
-                int sig_val = (int)g_signal.value();
-                // 0: Lime, 1: Red, 2: Gray
-                int col_idx = (sig_val == 1) ? 0 : (sig_val == -1 ? 1 : 2);
+                // 1. M5 単体
+                int sig_m5 = (int)g_ma_m5.value();
+                BufferM5Val[i] = 3.0;
+                BufferM5Col[i] = (sig_m5 == 1) ? 0 : (sig_m5 == -1 ? 1 : 2);
                 
-                BufferVal[i] = 1.0; 
-                BufferCol[i] = col_idx;
-            } else {
-                BufferVal[i] = EMPTY_VALUE;
+                // 2. M15 単体
+                int sig_m15 = (int)g_ma_m15.value();
+                BufferM15Val[i] = 2.0;
+                BufferM15Col[i] = (sig_m15 == 1) ? 0 : (sig_m15 == -1 ? 1 : 2);
+                
+                // 3. Combined
+                int sig_comb = (int)g_signal.value();
+                BufferCombVal[i] = 1.0;
+                BufferCombCol[i] = (sig_comb == 1) ? 0 : (sig_comb == -1 ? 1 : 2);
             }
-        } else {
-            BufferVal[i] = EMPTY_VALUE;
         }
     }
 

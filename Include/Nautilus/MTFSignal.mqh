@@ -112,4 +112,86 @@ private:
     }
 };
 
+//+------------------------------------------------------------------+
+//| 判定条件を保持するルールクラス                                   |
+//+------------------------------------------------------------------+
+class CMTFSignalCondition : public CObject
+{
+public:
+    CIndicator*      indicator;
+    ENUM_TIMEFRAMES  timeframe;
+    int              expected;   // Target value for 'Up' direction or Filter match
+    bool             is_filter;
+   
+    CMTFSignalCondition(CIndicator* ind, ENUM_TIMEFRAMES tf, int exp, bool flt) 
+        : indicator(ind), timeframe(tf), expected(exp), is_filter(flt) {}
+};
+
+//+------------------------------------------------------------------+
+//| 複数のMTFインジケータを組み合わせてシグナルを判定するクラス      |
+//+------------------------------------------------------------------+
+class CCombinedMTFSignal : public CMTFSignal
+{
+protected:
+    CArrayObj m_conditions;
+
+public:
+    CCombinedMTFSignal() { m_conditions.FreeMode(true); }
+    virtual ~CCombinedMTFSignal() { m_conditions.Clear(); }
+
+    /**
+     * @brief フィルター信号の追加。方向に関わらず指定した値であることが期待される。
+     */
+    void addFilterSignal(CIndicator *ind, ENUM_TIMEFRAMES tf, int expected)
+    {
+        add_dependency(ind, tf);
+        m_conditions.Add(new CMTFSignalCondition(ind, tf, expected, true));
+    }
+
+    /**
+     * @brief 対称性信号の追加。Upのときに期待する値を指定し、Downでは反転して評価される。
+     */
+    void addSymmetrySignal(CIndicator *ind, ENUM_TIMEFRAMES tf, int expected = 1)
+    {
+        add_dependency(ind, tf);
+        m_conditions.Add(new CMTFSignalCondition(ind, tf, expected, false));
+    }
+
+    virtual bool isUpSignalMTF(CMTFBarBundle *bundle) override
+    {
+        if(m_conditions.Total() == 0) return false;
+        bool has_symmetry = false;
+
+        for(int i = 0; i < m_conditions.Total(); i++)
+        {
+            CMTFSignalCondition *c = (CMTFSignalCondition*)m_conditions.At(i);
+            if(c.is_filter) {
+                if((int)c.indicator.value() != c.expected) return false;
+            } else {
+                has_symmetry = true;
+                if((int)c.indicator.value() != c.expected) return false;
+            }
+        }
+        return has_symmetry;
+    }
+
+    virtual bool isDownSignalMTF(CMTFBarBundle *bundle) override
+    {
+        if(m_conditions.Total() == 0) return false;
+        bool has_symmetry = false;
+
+        for(int i = 0; i < m_conditions.Total(); i++)
+        {
+            CMTFSignalCondition *c = (CMTFSignalCondition*)m_conditions.At(i);
+            if(c.is_filter) {
+                if((int)c.indicator.value() != c.expected) return false;
+            } else {
+                has_symmetry = true;
+                if((int)c.indicator.value() != -c.expected) return false;
+            }
+        }
+        return has_symmetry;
+    }
+};
+
 #endif // NAUTILUS_MTFSIGNAL_MQH

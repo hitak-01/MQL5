@@ -28,10 +28,11 @@ private:
     string m_symbol;
     CArrayObj m_bars; 
     int m_prev_bars;
+    bool m_include_latest;
 
 public:
-    CMTFDataFetcher(string sym, ENUM_TIMEFRAMES tf, string provider_path) {
-        m_symbol = sym; m_tf = tf;
+    CMTFDataFetcher(string sym, ENUM_TIMEFRAMES tf, string provider_path, bool include_latest = false) {
+        m_symbol = sym; m_tf = tf; m_include_latest = include_latest;
         m_handle = iCustom(m_symbol, m_tf, provider_path);
         if(m_handle == INVALID_HANDLE) {
             PrintFormat("ERROR: Failed to create handle for %s, TF: %s, Error: %d", m_symbol, EnumToString(m_tf), GetLastError());
@@ -51,48 +52,64 @@ public:
         int calculated = BarsCalculated(m_handle);
         if(calculated <= 0) return false;
 
+        int effective_calc = m_include_latest ? calculated : (calculated - 1);
+        if(effective_calc <= 0) return false;
+
         int to_copy = 1;
         if(m_prev_bars == 0 || m_bars.Total() == 0) {
-            to_copy = calculated;
+            to_copy = effective_calc;
             m_bars.Clear();
         } else {
-            to_copy = calculated - m_prev_bars;
+            to_copy = effective_calc - m_prev_bars;
             if(to_copy < 0) {
                 m_bars.Clear();
-                to_copy = calculated;
+                to_copy = effective_calc;
             } else {
                 to_copy += 1; 
             }
         }
 
+        int start_pos = m_include_latest ? 0 : 1;
+
         double o[], h[], l[], c[], t[], v[];
-        int copied_t = CopyBuffer(m_handle, 4, 0, to_copy, t);
+        int copied_t = CopyBuffer(m_handle, 4, start_pos, to_copy, t);
         if(copied_t <= 0) return false; 
         
-        if(CopyBuffer(m_handle, 0, 0, to_copy, o) <= 0) return false;
-        if(CopyBuffer(m_handle, 1, 0, to_copy, h) <= 0) return false;
-        if(CopyBuffer(m_handle, 2, 0, to_copy, l) <= 0) return false;
-        if(CopyBuffer(m_handle, 3, 0, to_copy, c) <= 0) return false;
-        if(CopyBuffer(m_handle, 5, 0, to_copy, v) <= 0) return false;
+        if(CopyBuffer(m_handle, 0, start_pos, to_copy, o) <= 0) return false;
+        if(CopyBuffer(m_handle, 1, start_pos, to_copy, h) <= 0) return false;
+        if(CopyBuffer(m_handle, 2, start_pos, to_copy, l) <= 0) return false;
+        if(CopyBuffer(m_handle, 3, start_pos, to_copy, c) <= 0) return false;
+        if(CopyBuffer(m_handle, 5, start_pos, to_copy, v) <= 0) return false;
         
         for(int i = 0; i < copied_t; i++) {
-            // バーの開始時刻にタイムフレームの秒数を足して、終了時刻とする
-            long ts = (long)((datetime)t[i] + PeriodSeconds(m_tf));
-            bool updated = false;
-
-            for(int j = m_bars.Total() - 1; j >= MathMax(0, m_bars.Total() - 5); j--) {
-                CBar* existing = (CBar*)m_bars.At(j);
-                if(existing.data.ts_event == ts) {
-                    existing.data.open = o[i]; 
-                    existing.data.high = h[i]; 
-                    existing.data.low = l[i]; 
-                    existing.data.close = c[i];
-                    existing.data.volume = v[i];
-                    updated = true;
-                    break;
+            // ts_eventは開始時刻（Open Time）とする
+            long ts = (long)t[i];
+            
+            bool added_or_updated = false;
+            
+            if(m_bars.Total() > 0) {
+                CBar* last_bar = (CBar*)m_bars.At(m_bars.Total() - 1);
+                
+                // 最後尾のバーと同じ時刻なら上書き（更新）
+                if(last_bar.data.ts_event == ts) {
+                    last_bar.data.open = o[i]; 
+                    last_bar.data.high = h[i]; 
+                    last_bar.data.low = l[i]; 
+                    last_bar.data.close = c[i];
+                    last_bar.data.volume = v[i];
+                    added_or_updated = true;
+                }
+                // 最後尾より新しい時刻なら追加
+                else if(ts > last_bar.data.ts_event) {
+                    added_or_updated = false;
+                } else {
+                    // それ以外の過去のデータ（通常ありえないが念のためスキップ）
+                    added_or_updated = true; 
                 }
             }
-            if(!updated) {
+            
+            // 初回または新しい時刻のデータの場合は追加
+            if(!added_or_updated) {
                 Bar raw_bar;
                 raw_bar.bar_type = BarType(m_symbol, m_tf);
                 raw_bar.open = o[i]; 
@@ -106,7 +123,7 @@ public:
             }
         }
         
-        m_prev_bars = calculated;
+        m_prev_bars = effective_calc;
         return true;
     }
 
@@ -143,12 +160,12 @@ private:
     CMTFBarBundle*   m_bundle;
 
 public:
-    CMTFSynchronizer(string provider_path) {
-        f_m1  = new CMTFDataFetcher(_Symbol, PERIOD_M1,  provider_path);
-        f_m5  = new CMTFDataFetcher(_Symbol, PERIOD_M5,  provider_path);
-        f_m15 = new CMTFDataFetcher(_Symbol, PERIOD_M15, provider_path);
-        f_h1  = new CMTFDataFetcher(_Symbol, PERIOD_H1,  provider_path);
-        f_h4  = new CMTFDataFetcher(_Symbol, PERIOD_H4,  provider_path);
+    CMTFSynchronizer(string provider_path, bool include_latest = false) {
+        f_m1  = new CMTFDataFetcher(_Symbol, PERIOD_M1,  provider_path, include_latest);
+        f_m5  = new CMTFDataFetcher(_Symbol, PERIOD_M5,  provider_path, include_latest);
+        f_m15 = new CMTFDataFetcher(_Symbol, PERIOD_M15, provider_path, include_latest);
+        f_h1  = new CMTFDataFetcher(_Symbol, PERIOD_H1,  provider_path, include_latest);
+        f_h4  = new CMTFDataFetcher(_Symbol, PERIOD_H4,  provider_path, include_latest);
         m_bundle = new CMTFBarBundle(0);
     }
     ~CMTFSynchronizer() {
@@ -168,11 +185,11 @@ public:
 
     CMTFBarBundle* SyncAtLevel(datetime arbitrary_time) {
         m_bundle.time = arbitrary_time;
-        m_bundle.m1  = f_m1.GetBarByTime(arbitrary_time);
-        m_bundle.m5  = f_m5.GetBarByTime(arbitrary_time);
-        m_bundle.m15 = f_m15.GetBarByTime(arbitrary_time);
-        m_bundle.h1  = f_h1.GetBarByTime(arbitrary_time);
-        m_bundle.h4  = f_h4.GetBarByTime(arbitrary_time);
+        m_bundle.m1  = f_m1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M1));
+        m_bundle.m5  = f_m5.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M5));
+        m_bundle.m15 = f_m15.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M15));
+        m_bundle.h1  = f_h1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H1));
+        m_bundle.h4  = f_h4.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H4));
         
         return m_bundle;
     }
