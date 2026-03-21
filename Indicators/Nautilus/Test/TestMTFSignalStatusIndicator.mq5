@@ -44,7 +44,8 @@ int OnInit()
    g_signal.addSymmetrySignal(g_ma_m15, PERIOD_M15, 1);
    
    // 2. Painters Initialization
-   int sub_win = (int)ChartGetInteger(0, CHART_WINDOWS_TOTAL) - 1;
+   //int sub_win = (int)ChartGetInteger(0, CHART_WINDOWS_TOTAL) - 1;
+   int sub_win = ChartWindowFind();
    g_dots = new CStatusPainter("MTFSignal-", 3, sub_win);
    g_labels = new CSlotLabelPainter("MTFSignal-L-", 3, sub_win);
    

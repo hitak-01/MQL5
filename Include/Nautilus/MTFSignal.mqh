@@ -48,37 +48,37 @@ public:
         m_mtf_dependencies.Add(new CMTFDependency(ind, tf));
     }
 
-    /**
-     * @brief Bundleを受け取り、依存インジケータをそれぞれ該当するTFのBarで更新する
-     */
-    virtual void handle_bar_mtf(CMTFBarBundle *bundle) {
-        if(bundle == NULL) return;
+    virtual void handle_bar_mtf(CMTFBarBundle *bdl) {
+        if(bdl == NULL) return;
         
         // 1. 各依存インジケータに対して、該当TFのバ－を取り出して更新
         for(int i = 0; i < m_mtf_dependencies.Total(); i++) {
             CMTFDependency *dep = (CMTFDependency*)m_mtf_dependencies.At(i);
-            CBar* target_bar = GetBarFromBundle(bundle, dep.timeframe);
-            if(target_bar != NULL) {
-                dep.indicator.handle_bar(target_bar.data);
+            switch(dep.timeframe) {
+                case PERIOD_M1:  if(bdl.has_m1)  dep.indicator.handle_bar(bdl.m1); break;
+                case PERIOD_M5:  if(bdl.has_m5)  dep.indicator.handle_bar(bdl.m5); break;
+                case PERIOD_M15: if(bdl.has_m15) dep.indicator.handle_bar(bdl.m15); break;
+                case PERIOD_H1:  if(bdl.has_h1)  dep.indicator.handle_bar(bdl.h1); break;
+                case PERIOD_H4:  if(bdl.has_h4)  dep.indicator.handle_bar(bdl.h4); break;
             }
         }
         
         // 2. MTF用OnBarフック
-        on_bar_mtf(bundle);
+        on_bar_mtf(bdl);
 
         // 3. シグナル判定
         m_signal = 0;
-        if(isUpSignalMTF(bundle)) {
+        if(isUpSignalMTF(bdl)) {
             m_signal = 1;
-        } else if(isDownSignalMTF(bundle)) {
+        } else if(isDownSignalMTF(bdl)) {
             m_signal = -1;
         }
     }
 
     // --- オーバーライド用仮想関数 ---
-    virtual void on_bar_mtf(CMTFBarBundle *bundle) {}
-    virtual bool isUpSignalMTF(CMTFBarBundle *bundle) { return false; }
-    virtual bool isDownSignalMTF(CMTFBarBundle *bundle) { return false; }
+    virtual void on_bar_mtf(CMTFBarBundle *bdl) {}
+    virtual bool isUpSignalMTF(CMTFBarBundle *bdl) { return false; }
+    virtual bool isDownSignalMTF(CMTFBarBundle *bdl) { return false; }
 
     // CSignalの純粋仮想関数等の実装
     virtual bool has_inputs() const override {
@@ -97,18 +97,6 @@ public:
             if(!dep.indicator.initialized()) return false;
         }
         return true;
-    }
-
-private:
-    CBar* GetBarFromBundle(CMTFBarBundle* bundle, ENUM_TIMEFRAMES tf) {
-        switch(tf) {
-            case PERIOD_M1:  return bundle.m1;
-            case PERIOD_M5:  return bundle.m5;
-            case PERIOD_M15: return bundle.m15;
-            case PERIOD_H1:  return bundle.h1;
-            case PERIOD_H4:  return bundle.h4;
-            default: return NULL; // TODO: 必要に応じて全TFをサポート
-        }
     }
 };
 
@@ -157,7 +145,7 @@ public:
         m_conditions.Add(new CMTFSignalCondition(ind, tf, expected, false));
     }
 
-    virtual bool isUpSignalMTF(CMTFBarBundle *bundle) override
+    virtual bool isUpSignalMTF(CMTFBarBundle *bdl) override
     {
         if(m_conditions.Total() == 0) return false;
         bool has_symmetry = false;
@@ -175,7 +163,7 @@ public:
         return has_symmetry;
     }
 
-    virtual bool isDownSignalMTF(CMTFBarBundle *bundle) override
+    virtual bool isDownSignalMTF(CMTFBarBundle *bdl) override
     {
         if(m_conditions.Total() == 0) return false;
         bool has_symmetry = false;

@@ -11,15 +11,25 @@
 class CMTFBarBundle : public CObject {
 public:
     datetime time;
-    CBar* m1;
-    CBar* m5;
-    CBar* m15;
-    CBar* h1;
-    CBar* h4;
+    Bar m1;
+    Bar m5;
+    Bar m15;
+    Bar h1;
+    Bar h4;
 
-    CMTFBarBundle(datetime t) : time(t), m1(NULL), m5(NULL), m15(NULL), h1(NULL), h4(NULL) {}
-    ~CMTFBarBundle() {} // m1, m5等のポインタは所有権を持たないのでdeleteしない
+    bool has_m1;
+    bool has_m5;
+    bool has_m15;
+    bool has_h1;
+    bool has_h4;
+
+    CMTFBarBundle(datetime t) : time(t) {
+        has_m1 = has_m5 = has_m15 = has_h1 = has_h4 = false;
+    }
+    ~CMTFBarBundle() {}
 };
+
+#define bundle CMTFBarBundle
 
 class CMTFDataFetcher {
 private:
@@ -148,6 +158,9 @@ public:
         }
         return NULL; 
     }
+
+    int Total() const { return m_bars.Total(); }
+    CBar* At(int index) const { return (CBar*)m_bars.At(index); }
 };
 
 class CMTFSynchronizer {
@@ -185,14 +198,28 @@ public:
 
     CMTFBarBundle* SyncAtLevel(datetime arbitrary_time) {
         m_bundle.time = arbitrary_time;
-        m_bundle.m1  = f_m1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M1));
-        m_bundle.m5  = f_m5.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M5));
-        m_bundle.m15 = f_m15.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M15));
-        m_bundle.h1  = f_h1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H1));
-        m_bundle.h4  = f_h4.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H4));
+        
+        CBar* b;
+        b = f_m1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M1));
+        if(b != NULL) { m_bundle.m1 = b.data; m_bundle.has_m1 = true; } else { m_bundle.has_m1 = false; }
+        
+        b = f_m5.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M5));
+        if(b != NULL) { m_bundle.m5 = b.data; m_bundle.has_m5 = true; } else { m_bundle.has_m5 = false; }
+        
+        b = f_m15.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M15));
+        if(b != NULL) { m_bundle.m15 = b.data; m_bundle.has_m15 = true; } else { m_bundle.has_m15 = false; }
+        
+        b = f_h1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H1));
+        if(b != NULL) { m_bundle.h1 = b.data; m_bundle.has_h1 = true; } else { m_bundle.has_h1 = false; }
+        
+        b = f_h4.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H4));
+        if(b != NULL) { m_bundle.h4 = b.data; m_bundle.has_h4 = true; } else { m_bundle.has_h4 = false; }
         
         return m_bundle;
     }
+
+    int M1Total() const { return f_m1.Total(); }
+    CBar* M1At(int index) const { return f_m1.At(index); }
 };
 
 #endif // NAUTILUS_MTFTYPES_MQH
