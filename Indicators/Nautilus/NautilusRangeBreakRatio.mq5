@@ -105,7 +105,7 @@ private:
 
       if (!m_logic.initialized()) return;
 
-      datetime time_sec = (datetime)(bar.ts_init / 1000000000LL);
+      datetime time_sec = (datetime)bar.ts_init;
       int idx = iBarShift(_Symbol, _Period, time_sec, false);
       if(idx < 0) return;
 

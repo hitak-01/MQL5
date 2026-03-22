@@ -42,7 +42,7 @@ public:
    void initialize_peak(const Bar &bar, int initial_dir)
    {
       double mid = (bar.high + bar.low) / 2.0;
-      datetime bar_time = (datetime)(bar.ts_init / 1000000000LL);
+      datetime bar_time = (datetime)bar.ts_init;
       m_last_val = mid;
       m_last_dir = initial_dir;
       m_initialized = true;
@@ -66,7 +66,7 @@ public:
    {
       double mid = (bar.high + bar.low) / 2.0;
       m_new_peak_occurred = false;
-      datetime bar_time = (datetime)(bar.ts_init / 1000000000LL);
+      datetime bar_time = (datetime)bar.ts_init;
 
       if (!m_initialized) {
          m_last_val = mid;

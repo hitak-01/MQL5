@@ -88,7 +88,7 @@ private:
    {
       if (!m_sqz.initialized()) return;
 
-      datetime ts = (datetime)(bar.ts_event / 1000000000LL);
+      datetime ts = (datetime)bar.ts_event;
       int idx = iBarShift(_Symbol, _Period, ts, false);
       int sz  = ArraySize(MomBuffer);
       if (idx < 0 || idx >= sz) return;

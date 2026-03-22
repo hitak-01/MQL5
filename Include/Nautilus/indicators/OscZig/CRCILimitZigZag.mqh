@@ -64,7 +64,7 @@ public:
          double val = m_src.value();
          
          // Use Open Time (ts_init) to represent the bar time
-         datetime bar_time = (datetime)(bar.ts_init / 1000000000LL);
+         datetime bar_time = (datetime)bar.ts_init;
          
          // Pass time to Update for reversal tracking
          int dir_val = m_dir.Update(val, bar_time);

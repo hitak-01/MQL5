@@ -102,7 +102,7 @@ public:
       m_has_inputs = true;
       
       // Store by this bar's own day
-      datetime bar_time = (datetime)(bar.ts_event / 1000000000LL);
+      datetime bar_time = (datetime)bar.ts_event;
       datetime day_start = bar_time - (bar_time % PeriodSeconds(PERIOD_D1));
       
       PivotLevels levels;

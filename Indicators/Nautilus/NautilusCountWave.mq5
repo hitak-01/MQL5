@@ -86,7 +86,7 @@ private:
       // 2. Get wave count and draw
       int wave_count = m_logic.wave_count();
       
-      datetime time_open = (datetime)(bar.ts_init / 1000000000LL);
+      datetime time_open = (datetime)bar.ts_init;
       int idx = iBarShift(_Symbol, _Period, time_open, false);
       
       if (idx >= 0 && idx < ArraySize(UpTrendBuffer))

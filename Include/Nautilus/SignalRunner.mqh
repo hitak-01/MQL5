@@ -120,7 +120,7 @@ public:
    {
       if(m_handle == INVALID_HANDLE) return;
       
-      datetime time_sec = (datetime)(bar.data.ts_event / 1000000000LL);
+      datetime time_sec = (datetime)bar.data.ts_event;
       int signal_val = (int)signal.value();
       string time_str = TimeToString(time_sec, TIME_DATE|TIME_MINUTES|TIME_SECONDS);
       

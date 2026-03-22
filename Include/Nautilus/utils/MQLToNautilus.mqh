@@ -39,7 +39,7 @@ void MQLToNautilusFeed(T *indicator, int i, int rates_total, const BarType &bt, 
       bar.low      = mql.low;
       bar.close    = mql.close;
       bar.volume   = (double)mql.tick_volume;
-      bar.ts_event = (long)mql.time * 1000000000LL;
+      bar.ts_event = (long)mql.time;
       bar.ts_init  = bar.ts_event;
       indicator.handle_bar(bar);
    }

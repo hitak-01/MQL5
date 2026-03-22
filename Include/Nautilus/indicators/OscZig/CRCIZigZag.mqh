@@ -64,7 +64,7 @@ public:
          int dir_val = m_dir.Update(val);
          
          // Use Open Time (ts_init) to represent the bar time
-         datetime bar_time = (datetime)(bar.ts_init / 1000000000LL);
+         datetime bar_time = (datetime)bar.ts_init;
          
          if (m_draw.Update(val, dir_val, bar_time)) {
             m_new_peak_occurred = true;

@@ -269,6 +269,10 @@ public:
         return NULL;
     }
 
+    int Total() const { return m_bundles.Total(); }
+    CMTFBarBundle* At(int index) const { return (CMTFBarBundle*)m_bundles.At(index); }
+
+
 private:
     void CopyBundle(CMTFBarBundle* dst, CMTFBarBundle* src) {
         dst.time = src.time;

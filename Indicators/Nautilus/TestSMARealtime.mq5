@@ -51,7 +51,7 @@ public:
       register_indicator_for_bars(bt, m_sma);
       register_indicator_for_ticks(_Symbol, m_sma);
        
-      request_bars(bt, 200); 
+      request_bars(bt, 20000); 
    }
 
    virtual void on_tick(const MqlTick &tick) override { _draw_live(); }
@@ -64,7 +64,7 @@ private:
       if (m_sma.initialized())
       {
          // Convert nanoseconds (1e9) to seconds
-         datetime time_sec = (datetime)(bar.ts_event / 1000000000LL);
+         datetime time_sec = (datetime)bar.ts_event;
          int idx = iBarShift(_Symbol, _Period, time_sec, false);
          
          if(idx >= 0 && idx < ArraySize(ExtMABuffer)) {

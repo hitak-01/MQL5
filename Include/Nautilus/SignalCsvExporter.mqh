@@ -87,13 +87,13 @@ public:
     */
    virtual void on_bar(const Bar &bar) override
    {
-      PrintFormat("SignalCsvExporter: on_bar received. Time: %s", TimeToString((datetime)(bar.ts_event/1000000000LL)));
+      PrintFormat("SignalCsvExporter: on_bar received. Time: %s", TimeToString((datetime)bar.ts_event));
       _write(bar);
    }
    
    virtual void on_historical_data(const Bar &bar, string sender_id = "") override
    {
-      PrintFormat("SignalCsvExporter: on_historical_data received. Time: %s", TimeToString((datetime)(bar.ts_event/1000000000LL)));
+      PrintFormat("SignalCsvExporter: on_historical_data received. Time: %s", TimeToString((datetime)bar.ts_event));
       _write(bar);
    }
 
@@ -114,8 +114,8 @@ private:
          return;
       }
 
-      // Convert nanoseconds back to datetime
-      datetime time = (datetime)(bar.ts_event / 1000000000LL);
+      // Convert back to datetime
+      datetime time = (datetime)bar.ts_event;
       int signal_val = (int)m_signal.value();
       
       // Format: 2020.03.02 16:55:18

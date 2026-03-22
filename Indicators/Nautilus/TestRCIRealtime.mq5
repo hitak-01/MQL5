@@ -107,7 +107,7 @@ private:
    {
       if (m_rci.initialized())
       {
-         datetime time_sec = (datetime)(bar.ts_event / 1000000000LL);
+         datetime time_sec = (datetime)bar.ts_event;
          _draw_at_time(time_sec, m_rci.value(), m_rci.get_color_index(), 
                        m_rci.is_crossover_up(), m_rci.is_crossover_down());
       }

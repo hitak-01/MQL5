@@ -97,7 +97,7 @@ public:
                m_backfill_queue[i].low = iLow(m_symbol, m_period, bar_idx);
                m_backfill_queue[i].close = iClose(m_symbol, m_period, bar_idx);
                m_backfill_queue[i].volume = (double)iVolume(m_symbol, m_period, bar_idx);
-               m_backfill_queue[i].ts_event = (long)b_time * 1000000000L;
+               m_backfill_queue[i].ts_event = (long)b_time;
             }
             m_has_backfill = true;
             m_backfill_index = 0;
@@ -133,7 +133,7 @@ public:
          m_current_bar = m_backfill_queue[m_backfill_index++];
          
          PrintFormat("[Engine] INJECTING %s: bar time %s, close %.5f (%d/%d)", 
-                     EnumToString(m_period), TimeToString((datetime)(m_current_bar.ts_event / 1000000000)), m_current_bar.close, 
+                     EnumToString(m_period), TimeToString((datetime)m_current_bar.ts_event), m_current_bar.close, 
                      m_backfill_index, ArraySize(m_backfill_queue));
 
          if(m_backfill_index >= ArraySize(m_backfill_queue))
@@ -175,7 +175,7 @@ public:
                   m_backfill_queue[i].low = iLow(m_symbol, m_period, bar_idx);
                   m_backfill_queue[i].close = iClose(m_symbol, m_period, bar_idx);
                   m_backfill_queue[i].volume = (double)iVolume(m_symbol, m_period, bar_idx);
-                  m_backfill_queue[i].ts_event = (long)b_time * 1000000000L;
+                  m_backfill_queue[i].ts_event = (long)b_time;
                }
                m_has_backfill = true;
                m_backfill_index = 0;
@@ -190,10 +190,11 @@ public:
                m_current_bar.low    = iLow(m_symbol, m_period, finalized_idx);
                m_current_bar.close   = iClose(m_symbol, m_period, finalized_idx);
                m_current_bar.volume  = (double)iVolume(m_symbol, m_period, finalized_idx);
-               m_current_bar.ts_event = (long)(m_next_bar_time - PeriodSeconds(m_period)) * 1000000000L;
+               m_current_bar.ts_event = (long)(m_next_bar_time - PeriodSeconds(m_period));
+
                
                PrintFormat("[Engine] FINALIZED: %s bar (Init: %s) finalized at WallTime: %s", 
-                           EnumToString(m_period), TimeToString((datetime)(m_current_bar.ts_event / 1000000000)), TimeToString(TimeCurrent(), TIME_SECONDS));
+                           EnumToString(m_period), TimeToString((datetime)m_current_bar.ts_event), TimeToString(TimeCurrent(), TIME_SECONDS));
                
                m_next_bar_time = (long)curr_bar_time + PeriodSeconds(m_period);
                return &m_current_bar;

@@ -75,7 +75,7 @@ public:
       if (!m_sqz.initialized()) return;
       m_init = true;
 
-      datetime time = (datetime)(bar.ts_init / 1000000000LL);
+      datetime time = (datetime)bar.ts_init;
       bool is_squeeze = m_sqz.squeeze_on();
 
       switch(m_state) {
