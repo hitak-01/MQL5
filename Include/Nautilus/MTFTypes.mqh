@@ -221,5 +221,63 @@ public:
     int M1Total() const { return f_m1.Total(); }
     CBar* M1At(int index) const { return f_m1.At(index); }
 };
+//+------------------------------------------------------------------+
+//| Bundleを自動で生成・履歴管理するクラス                           |
+//+------------------------------------------------------------------+
+class CMTFBundleProvider
+{
+private:
+    CMTFSynchronizer* m_sync;
+    CArrayObj         m_bundles;
+
+public:
+    CMTFBundleProvider(CMTFSynchronizer* sync) : m_sync(sync) {
+        m_bundles.FreeMode(true);
+    }
+    
+    // M1のバーに合わせてBundleを自動生成
+    void Update() {
+        int m1_total = m_sync.M1Total();
+        int start = m_bundles.Total();
+        
+        for(int i = start; i < m1_total; i++) {
+            CBar* b1 = m_sync.M1At(i);
+            if(b1 == NULL) continue;
+            
+            datetime t = (datetime)b1.data.ts_event;
+            CMTFBarBundle* src = m_sync.SyncAtLevel(t);
+            if(src == NULL) continue;
+            
+            CMTFBarBundle* target = new CMTFBarBundle(t);
+            CopyBundle(target, src);
+            m_bundles.Add(target);
+        }
+    }
+    
+    // datetimeベースの二部探索
+    CMTFBarBundle* GetBundle(datetime t) {
+        int low = 0;
+        int high = m_bundles.Total() - 1;
+        
+        while(low <= high) {
+            int mid = (low + high) / 2;
+            CMTFBarBundle* b = (CMTFBarBundle*)m_bundles.At(mid);
+            if(b.time == t) return b;
+            if(b.time < t) low = mid + 1;
+            else high = mid - 1;
+        }
+        return NULL;
+    }
+
+private:
+    void CopyBundle(CMTFBarBundle* dst, CMTFBarBundle* src) {
+        dst.time = src.time;
+        dst.m1 = src.m1;   dst.has_m1 = src.has_m1;
+        dst.m5 = src.m5;   dst.has_m5 = src.has_m5;
+        dst.m15 = src.m15; dst.has_m15 = src.has_m15;
+        dst.h1 = src.h1;   dst.has_h1 = src.has_h1;
+        dst.h4 = src.h4;   dst.has_h4 = src.has_h4;
+    }
+};
 
 #endif // NAUTILUS_MTFTYPES_MQH
