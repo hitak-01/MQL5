@@ -171,6 +171,35 @@ public:
         return NULL; 
     }
 
+    /**
+     * @brief 指定時刻のバーシフト（0=最新確定足）を返す。
+     *        内部配列のバイナリサーチで計算し iBarShift を使わない。
+     * @return  見つかった場合 >= 0 のシフト値、見つからなければ -1
+     */
+    int GetBarShift(datetime target_time) const {
+        long target_ns = (long)target_time;
+        int total = m_bars.Total();
+        if(total == 0) return -1;
+
+        int low = 0;
+        int high = total - 1;
+
+        while(low <= high) {
+            int mid = low + (high - low) / 2;
+            CBar* b = (CBar*)m_bars.At(mid);
+            if(b.data.ts_event == target_ns) {
+                int shift = total - 1 - mid;
+                if(!m_include_latest) shift += 1; // 形成中バー(idx=0)分を補正
+                return shift;
+            }
+            else if(b.data.ts_event < target_ns)
+                low = mid + 1;
+            else
+                high = mid - 1;
+        }
+        return -1;
+    }
+
     int Total() const { return m_bars.Total(); }
     CBar* At(int index) const { return (CBar*)m_bars.At(index); }
 };
@@ -237,6 +266,21 @@ public:
         if(b != NULL) { m_bundle.d1 = b.data; m_bundle.has_d1 = true; } else { m_bundle.has_d1 = false; }
         
         return m_bundle;
+    }
+
+    /**
+     * @brief 指定TFの fetcher から直接 bar shift を計算する（iBarShift 代替）
+     */
+    int GetBarShift(ENUM_TIMEFRAMES tf, datetime target_time) const {
+        switch(tf) {
+            case PERIOD_M1:  return (f_m1  != NULL) ? f_m1.GetBarShift(target_time)  : -1;
+            case PERIOD_M5:  return (f_m5  != NULL) ? f_m5.GetBarShift(target_time)  : -1;
+            case PERIOD_M15: return (f_m15 != NULL) ? f_m15.GetBarShift(target_time) : -1;
+            case PERIOD_H1:  return (f_h1  != NULL) ? f_h1.GetBarShift(target_time)  : -1;
+            case PERIOD_H4:  return (f_h4  != NULL) ? f_h4.GetBarShift(target_time)  : -1;
+            case PERIOD_D1:  return (f_d1  != NULL) ? f_d1.GetBarShift(target_time)  : -1;
+        }
+        return -1;
     }
 
     int M1Total() const { return f_m1.Total(); }
