@@ -256,6 +256,9 @@ public:
    void subscribe_ticks(string symbol) { 
       MessageBus::GetInstance().subscribe(TopicTicks(symbol), GetPointer(this)); 
    }
+   void subscribe_bundle_complete(string symbol) { 
+      MessageBus::GetInstance().subscribe(TopicBundleComplete(symbol), GetPointer(this)); 
+   }
    void request_bars(BarType &bt, int limit) {
       // Generate unique request ID using pointer
       string req_id = StringFormat("%p", GetPointer(this));
@@ -300,6 +303,9 @@ public:
          CBar *b_obj = (CBar*)msg.data; if(CheckPointer(b_obj) != POINTER_INVALID) handle_bar(b_obj.data, msg.historical, msg.sender_id);
       } else if(IsTickTopic(msg.topic)) {
          CTick *t_obj = (CTick*)msg.data; if(CheckPointer(t_obj) != POINTER_INVALID) handle_tick_internal(t_obj.data, t_obj.symbol);
+      } else if(IsBundleCompleteTopic(msg.topic)) {
+         datetime t = (datetime)msg.value;
+         on_bundle_complete(t, msg.historical);
       }
    }
    virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") override {
@@ -316,6 +322,7 @@ public:
    virtual void on_tick(const MqlTick &tick) {}
    virtual void on_bar(const Bar &bar) {}
    virtual void on_historical_data(const Bar &bar, string sender_id = "") {}
+   virtual void on_bundle_complete(datetime time, bool historical) {}
 };
 
 #define CActor Actor

@@ -11,8 +11,10 @@
 #define TOPIC_DATA_TRADES    "data.trades."
 #define TOPIC_DATA_QUOTES    "data.quotes."
 #define TOPIC_INTERNAL_REQ   "internal.request.bars"
+#define TOPIC_BUNDLE_COMPLETE "bundle.complete."
 
 //--- Topic Builder Functions ---
+string TopicBundleComplete(string symbol) { return TOPIC_BUNDLE_COMPLETE + symbol; }
 string TopicBars(string symbol, ENUM_TIMEFRAMES tf) {
    ENUM_TIMEFRAMES resolved = (tf == PERIOD_CURRENT) ? _Period : tf;
    return StringFormat("%s%s.%s", TOPIC_DATA_BARS, symbol, EnumToString(resolved));
@@ -36,5 +38,6 @@ bool IsBarTopic(const string &topic)    { return StringFind(topic, TOPIC_DATA_BA
 bool IsTickTopic(const string &topic)   { return StringFind(topic, TOPIC_DATA_TICKS) == 0;  }
 bool IsTradeTopic(const string &topic)  { return StringFind(topic, TOPIC_DATA_TRADES) == 0; }
 bool IsQuoteTopic(const string &topic)  { return StringFind(topic, TOPIC_DATA_QUOTES) == 0; }
+bool IsBundleCompleteTopic(const string &topic) { return StringFind(topic, TOPIC_BUNDLE_COMPLETE) == 0; }
 
 #endif // NAUTILUS_TOPICS_MQH

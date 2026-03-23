@@ -15,7 +15,8 @@
 #property indicator_style1  STYLE_SOLID
 #property indicator_width1  2
 
-input int PERIOD_VAL = 14;
+input int PERIOD_VAL    = 14;
+input int LOOKBACK_MINS = 500; // シンクロ開始（現在から何分前か, 0で全履歴）
 
 #include <Nautilus/core.mqh>
 #include <Nautilus/MTFTypes.mqh>
@@ -47,6 +48,7 @@ public:
       // 自身のチャートの時間軸のバーとティックを購読
       subscribe_bars(_Symbol, _Period);
       subscribe_ticks(_Symbol);
+      subscribe_bundle_complete(_Symbol);
       
       // インジケータをレジストしてデータ転送を有効化
       BarType bt(_Symbol, _Period);
@@ -57,13 +59,20 @@ public:
    // リアルタイム更新（ティック受信時）
    virtual void on_tick(const MqlTick &tick) override 
    { 
-      //if (m_sma.initialized())
-        // ExtMABuffer[0] = m_sma.value(); 
+      if (m_sma.initialized())
+         ExtMABuffer[0] = m_sma.value(); 
    }
 
    // 過去バー・確定バー更新
    virtual void on_bar(const Bar &bar) override { _draw_at(bar); }
    virtual void on_historical_data(const Bar &bar, string sender_id = "") override { _draw_at(bar); }
+
+   // Bundle全体の配信完了（上位足まで配信済み）
+   virtual void on_bundle_complete(datetime time, bool historical) override 
+   {
+      // 必要に応じてここで統計の確定やログ出力を行う
+     PrintFormat("[DEBUG] Bundle for %s at %s delivered (hist:%d)", _Symbol, TimeToString(time), historical);
+   }
 
 private:
    void _draw_at(const Bar &bar)
@@ -73,7 +82,7 @@ private:
          datetime bar_time = (datetime)bar.ts_event;
          int idx = iBarShift(_Symbol, _Period, bar_time, false);
          if(idx < 0) {
-            Alert(StringFormat("[ERROR] iBarShift failed! Sym:%s, TF:%s, Time:%s", _Symbol, EnumToString(_Period), TimeToString(bar_time)));
+            //Alert(StringFormat("[ERROR] iBarShift failed! Sym:%s, TF:%s, Time:%s", _Symbol, EnumToString(_Period), TimeToString(bar_time)));
          } else if(idx < ArraySize(ExtMABuffer)) {
             double val = m_sma.value();
             ExtMABuffer[idx] = val;
@@ -92,11 +101,11 @@ int OnInit()
 {
    SetIndexBuffer(0, ExtMABuffer, INDICATOR_DATA);
    ArraySetAsSeries(ExtMABuffer, true);
-   ArrayInitialize(ExtMABuffer, 0.01);
+   ArrayInitialize(ExtMABuffer, EMPTY_VALUE);
    
    // 1. 同期・配信システムの初期化
    g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", false);
-   g_bp   = new CMTFBundleProvider(g_sync);
+   g_bp   = new CMTFBundleProvider(g_sync, LOOKBACK_MINS);
    g_pub  = new CMTFBundlePublisher(g_bp);
    
    // 2. Actorの生成と開始

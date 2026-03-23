@@ -51,6 +51,9 @@ public:
             if(bdl.has_m15) _publish(PERIOD_M15, bdl.m15, is_historical);
             if(bdl.has_h1)  _publish(PERIOD_H1,  bdl.h1,  is_historical);
             if(bdl.has_h4)  _publish(PERIOD_H4,  bdl.h4,  is_historical);
+            
+            // 各Bundleの全時間軸を配信したあとに通知を発行
+            MessageBus::GetInstance().publish(TopicBundleComplete(m_symbol), NULL, (double)bdl.time, "BundlePublisher", is_historical);
         }
         
         m_last_index = total;

@@ -229,28 +229,57 @@ class CMTFBundleProvider
 private:
     CMTFSynchronizer* m_sync;
     CArrayObj         m_bundles;
+    datetime          m_last_sync_time;
+    int               m_lookback_minutes;
 
 public:
-    CMTFBundleProvider(CMTFSynchronizer* sync) : m_sync(sync) {
+    CMTFBundleProvider(CMTFSynchronizer* sync, int lookback_mins = 0) 
+        : m_sync(sync), m_lookback_minutes(lookback_mins), m_last_sync_time(0) {
         m_bundles.FreeMode(true);
     }
     
-    // M1のバーに合わせてBundleを自動生成
+    // 1分刻みの時間軸ベースでBundleを生成（欠損に強い設計）
     void Update() {
-        int m1_total = m_sync.M1Total();
-        int start = m_bundles.Total();
-        
-        for(int i = start; i < m1_total; i++) {
-            CBar* b1 = m_sync.M1At(i);
-            if(b1 == NULL) continue;
-            
-            datetime t = (datetime)b1.data.ts_event;
+        datetime current_min = TimeCurrent();
+        current_min -= (current_min % 60); 
+
+        // 1. 開始時刻の決定
+        datetime t_start;
+        if(m_last_sync_time == 0) {
+            if(m_lookback_minutes > 0) {
+                t_start = current_min - (m_lookback_minutes * 60);
+            } else {
+                if(m_sync.M1Total() == 0) return;
+                // 1m足の最も古い時刻を開始点とする
+                t_start = (datetime)m_sync.M1At(0).data.ts_event;
+            }
+        } else {
+            // 続きから
+            t_start = m_last_sync_time + 60;
+        }
+
+        // 2. 現在分まで1分づつインクリメントして同期
+        for(datetime t = t_start; t <= current_min; t += 60) {
             CMTFBarBundle* src = m_sync.SyncAtLevel(t);
-            if(src == NULL) continue;
             
+            // 何もヒットしない分はスキップ
+            bool any_hit = src.has_m1 || src.has_m5 || src.has_m15 || src.has_h1 || src.has_h4;
+            if(!any_hit) {
+                m_last_sync_time = t;
+                continue;
+            }
+
+            // 例外チェック: M1がないのに上位足がある場合
+            if(!src.has_m1 && (src.has_m5 || src.has_m15 || src.has_h1 || src.has_h4)) {
+                Alert(StringFormat("Bundle EXCEPTION: M1 missing but Upper TF hit at %s", TimeToString(t)));
+            }
+
+            // 有効なBundleとして保存
             CMTFBarBundle* target = new CMTFBarBundle(t);
             CopyBundle(target, src);
             m_bundles.Add(target);
+            
+            m_last_sync_time = t;
         }
     }
     
