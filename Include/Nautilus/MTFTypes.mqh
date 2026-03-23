@@ -8,6 +8,16 @@
 
 #include <nautilus/core.mqh>
 
+enum ENUM_TF_MASK {
+    TF_M1  = 0x01,
+    TF_M5  = 0x02,
+    TF_M15 = 0x04,
+    TF_H1  = 0x08,
+    TF_H4  = 0x10,
+    TF_D1  = 0x20, // 追加
+    TF_ALL = 0x3F
+};
+
 class CMTFBarBundle : public CObject {
 public:
     datetime time;
@@ -16,15 +26,17 @@ public:
     Bar m15;
     Bar h1;
     Bar h4;
+    Bar d1; // 追加
 
     bool has_m1;
     bool has_m5;
     bool has_m15;
     bool has_h1;
     bool has_h4;
+    bool has_d1; // 追加
 
     CMTFBarBundle(datetime t) : time(t) {
-        has_m1 = has_m5 = has_m15 = has_h1 = has_h4 = false;
+        has_m1 = has_m5 = has_m15 = has_h1 = has_h4 = has_d1 = false;
     }
     ~CMTFBarBundle() {}
 };
@@ -170,29 +182,35 @@ private:
     CMTFDataFetcher* f_m15;
     CMTFDataFetcher* f_h1;
     CMTFDataFetcher* f_h4;
+    CMTFDataFetcher* f_d1;
     CMTFBarBundle*   m_bundle;
+    int              m_tf_mask;
 
 public:
-    CMTFSynchronizer(string provider_path, bool include_latest = false) {
-        f_m1  = new CMTFDataFetcher(_Symbol, PERIOD_M1,  provider_path, include_latest);
-        f_m5  = new CMTFDataFetcher(_Symbol, PERIOD_M5,  provider_path, include_latest);
-        f_m15 = new CMTFDataFetcher(_Symbol, PERIOD_M15, provider_path, include_latest);
-        f_h1  = new CMTFDataFetcher(_Symbol, PERIOD_H1,  provider_path, include_latest);
-        f_h4  = new CMTFDataFetcher(_Symbol, PERIOD_H4,  provider_path, include_latest);
+    CMTFSynchronizer(string provider_path, bool include_latest = false, int tf_mask = TF_ALL) {
+        m_tf_mask = tf_mask;
+        f_m1  = ((m_tf_mask & TF_M1) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_M1,  provider_path, include_latest) : NULL;
+        f_m5  = ((m_tf_mask & TF_M5) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_M5,  provider_path, include_latest) : NULL;
+        f_m15 = ((m_tf_mask & TF_M15) != 0) ? new CMTFDataFetcher(_Symbol, PERIOD_M15, provider_path, include_latest) : NULL;
+        f_h1  = ((m_tf_mask & TF_H1) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_H1,  provider_path, include_latest) : NULL;
+        f_h4  = ((m_tf_mask & TF_H4) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_H4,  provider_path, include_latest) : NULL;
+        f_d1  = ((m_tf_mask & TF_D1) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_D1,  provider_path, include_latest) : NULL;
         m_bundle = new CMTFBarBundle(0);
     }
     ~CMTFSynchronizer() {
-        delete f_m1; delete f_m5; delete f_m15; delete f_h1; delete f_h4;
+        if(f_m1 != NULL)  delete f_m1;  if(f_m5 != NULL)  delete f_m5;  if(f_m15 != NULL) delete f_m15;
+        if(f_h1 != NULL)  delete f_h1;  if(f_h4 != NULL)  delete f_h4;  if(f_d1 != NULL)  delete f_d1;
         delete m_bundle;
     }
 
     bool UpdateAll() {
         bool ok = true;
-        ok &= f_m1.Update();
-        ok &= f_m5.Update();
-        ok &= f_m15.Update();
-        ok &= f_h1.Update();
-        ok &= f_h4.Update();
+        if(f_m1 != NULL)  ok &= f_m1.Update();
+        if(f_m5 != NULL)  ok &= f_m5.Update();
+        if(f_m15 != NULL) ok &= f_m15.Update();
+        if(f_h1 != NULL)  ok &= f_h1.Update();
+        if(f_h4 != NULL)  ok &= f_h4.Update();
+        if(f_d1 != NULL)  ok &= f_d1.Update();
         return ok;
     }
 
@@ -200,20 +218,23 @@ public:
         m_bundle.time = arbitrary_time;
         
         CBar* b;
-        b = f_m1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M1));
+        b = (f_m1 != NULL) ? f_m1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M1)) : NULL;
         if(b != NULL) { m_bundle.m1 = b.data; m_bundle.has_m1 = true; } else { m_bundle.has_m1 = false; }
         
-        b = f_m5.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M5));
+        b = (f_m5 != NULL) ? f_m5.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M5)) : NULL;
         if(b != NULL) { m_bundle.m5 = b.data; m_bundle.has_m5 = true; } else { m_bundle.has_m5 = false; }
         
-        b = f_m15.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M15));
+        b = (f_m15 != NULL) ? f_m15.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M15)) : NULL;
         if(b != NULL) { m_bundle.m15 = b.data; m_bundle.has_m15 = true; } else { m_bundle.has_m15 = false; }
         
-        b = f_h1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H1));
+        b = (f_h1 != NULL) ? f_h1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H1)) : NULL;
         if(b != NULL) { m_bundle.h1 = b.data; m_bundle.has_h1 = true; } else { m_bundle.has_h1 = false; }
         
-        b = f_h4.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H4));
+        b = (f_h4 != NULL) ? f_h4.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H4)) : NULL;
         if(b != NULL) { m_bundle.h4 = b.data; m_bundle.has_h4 = true; } else { m_bundle.has_h4 = false; }
+        
+        b = (f_d1 != NULL) ? f_d1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_D1)) : NULL;
+        if(b != NULL) { m_bundle.d1 = b.data; m_bundle.has_d1 = true; } else { m_bundle.has_d1 = false; }
         
         return m_bundle;
     }
@@ -310,6 +331,7 @@ private:
         dst.m15 = src.m15; dst.has_m15 = src.has_m15;
         dst.h1 = src.h1;   dst.has_h1 = src.has_h1;
         dst.h4 = src.h4;   dst.has_h4 = src.has_h4;
+        dst.d1 = src.d1;   dst.has_d1 = src.has_d1;
     }
 };
 

@@ -104,7 +104,7 @@ int OnInit()
    ArrayInitialize(ExtMABuffer, EMPTY_VALUE);
    
    // 1. 同期・配信システムの初期化
-   g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", false);
+   g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", false, TF_M1 | TF_D1);
    g_bp   = new CMTFBundleProvider(g_sync, LOOKBACK_MINS);
    g_pub  = new CMTFBundlePublisher(g_bp);
    
