@@ -308,7 +308,7 @@ public:
          on_bundle_complete(t, msg.historical);
       }
    }
-   virtual void handle_bar(const Bar &bar, bool historical, string sender_id = "") override {
+    void handle_bar(const Bar &bar, bool historical, string sender_id = "") override {
       CIndicatorBucket *b = _get_bucket(m_buckets_bars, bar.bar_type.id_spec_key());
       if(b != NULL) for(int i=0; i<ArraySize(b.m_indicators); i++) b.m_indicators[i].handle_bar(bar);
       for(int i=0; i<ArraySize(m_bar_observers); i++) m_bar_observers[i].on_bar(bar);
@@ -320,8 +320,8 @@ public:
       on_tick(tick);
    }
    virtual void on_tick(const MqlTick &tick) {}
-   virtual void on_bar(const Bar &bar) {}
-   virtual void on_historical_data(const Bar &bar, string sender_id = "") {}
+   virtual void on_bar(const Bar &bar) =0;
+   virtual void on_historical_data(const Bar &bar, string sender_id = "")=0;
    virtual void on_bundle_complete(datetime time, bool historical) {}
 };
 
