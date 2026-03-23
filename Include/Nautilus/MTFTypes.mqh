@@ -284,7 +284,7 @@ public:
             CMTFBarBundle* src = m_sync.SyncAtLevel(t);
             
             // 何もヒットしない分はスキップ
-            bool any_hit = src.has_m1 || src.has_m5 || src.has_m15 || src.has_h1 || src.has_h4;
+            bool any_hit = src.has_m1 || src.has_m5 || src.has_m15 || src.has_h1 || src.has_h4 || src.has_d1;
             if(!any_hit) {
                 m_last_sync_time = t;
                 continue;
