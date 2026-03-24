@@ -369,16 +369,33 @@ private:
     int               m_prev_total_bars; // 全TFのバー数増加検知用
 
 public:
-    CMTFBundleProvider(CMTFSynchronizer* sync, int lookback_mins = 0) 
-        : m_sync(sync), m_lookback_minutes(lookback_mins), m_last_sync_time(0), m_prev_total_bars(0) {
+    CMTFBundleProvider(string provider_path, bool include_latest, const STFSelection &selection, int lookback_mins = 0) 
+        : m_lookback_minutes(lookback_mins), m_last_sync_time(0), m_prev_total_bars(0) {
         m_bundles.FreeMode(true);
+        m_sync = new CMTFSynchronizer(provider_path, include_latest, selection);
+        
+        string active_tfs = "Enabled TFs: ";
+        if(selection.use_m1)  active_tfs += "M1 ";
+        if(selection.use_m5)  active_tfs += "M5 ";
+        if(selection.use_m15) active_tfs += "M15 ";
+        if(selection.use_h1)  active_tfs += "H1 ";
+        if(selection.use_h4)  active_tfs += "H4 ";
+        if(selection.use_d1)  active_tfs += "D1";
+        Print(active_tfs);
+    }
+
+    ~CMTFBundleProvider() {
+        if(m_sync != NULL) {
+            delete m_sync;
+            m_sync = NULL;
+        }
     }
     
     
     // 1分刻みの時間軸ベースでBundleを生成（欠損に強い設計）
     void Update() {
         // 1. まず全TFのデータを更新する
-        m_sync.UpdateAll();
+        if(!m_sync.UpdateAll()) return;
 
         // 2. 有効な全TFのバー数合計が増加していなければスキップ
         int current_total_bars = m_sync.GetTotalBarsCount();
@@ -453,6 +470,13 @@ public:
             else high = mid - 1;
         }
         return NULL;
+    }
+
+    int GetBarShift(ENUM_TIMEFRAMES tf, datetime t) const {
+        if(m_sync != NULL) {
+            return m_sync.GetBarShift(tf, t);
+        }
+        return -1;
     }
 
     int Total() const { return m_bundles.Total(); }

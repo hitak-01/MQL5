@@ -47,7 +47,6 @@ input int  InpLookbackMins = 500000;
 #include <Nautilus/indicators/PivotChannel.mqh>
 
 // --- Global Variables ---
-CMTFSynchronizer    *g_sync = NULL;
 CMTFBundleProvider  *g_bp   = NULL;
 CMTFBundlePublisher *g_pub  = NULL;
 
@@ -115,7 +114,7 @@ private:
       // 当日の開始時刻に基づきPivotレベルを取得
       if(!m_pivot.get_levels_for_time(bar_time, levels)) return;
 
-      int idx = g_sync.GetBarShift(_Period, bar_time);
+      int idx = g_bp.GetBarShift(_Period, bar_time);
       if(idx < 0 || idx >= ArraySize(PPBuffer)) return;
 
       PPBuffer[idx] = levels.pp;
@@ -177,8 +176,7 @@ int OnInit()
    tf_sel.use_h1  = (_Period == PERIOD_H1);
    tf_sel.use_h4  = (_Period == PERIOD_H4);
    tf_sel.use_d1  = true;
-   g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", false, tf_sel);
-   g_bp   = new CMTFBundleProvider(g_sync);//InpLookbackMins
+   g_bp   = new CMTFBundleProvider("MQLBasic\\CustomBarSync\\ProviderBar", false, tf_sel, InpLookbackMins);
    g_pub  = new CMTFBundlePublisher(g_bp);
    
    // 2. Actorの生成と開始
@@ -193,7 +191,6 @@ int OnInit()
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason)
 {
-   if(g_sync  != NULL) { delete g_sync;  g_sync  = NULL; }
    if(g_bp    != NULL) { delete g_bp;    g_bp    = NULL; }
    if(g_pub   != NULL) { delete g_pub;   g_pub   = NULL; }
    if(g_actor != NULL) { delete g_actor; g_actor = NULL; }
@@ -217,8 +214,7 @@ int OnCalculate(const int rates_total,
    if(g_pub == NULL) return 0;
    
    // バー同期とBundle配信の実行
-   if(g_sync.UpdateAll())
-      g_pub.Update();
+   g_pub.Update();
    
    return(rates_total);
 }

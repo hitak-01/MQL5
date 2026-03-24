@@ -24,7 +24,6 @@ input int LOOKBACK_MINS = 500; // シンクロ開始（現在から何分前か,
 #include <Nautilus/Indicators/SMARealtime.mqh>
 
 // --- Global Variables ---
-CMTFSynchronizer    *g_sync = NULL;
 CMTFBundleProvider  *g_bp   = NULL;
 CMTFBundlePublisher *g_pub  = NULL;
 double               ExtMABuffer[];
@@ -107,8 +106,7 @@ int OnInit()
    STFSelection tf_sel;
    tf_sel.use_m5 = false; tf_sel.use_m15 = false; 
    tf_sel.use_h1 = false; tf_sel.use_h4 = false;
-   g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", false, tf_sel);
-   g_bp   = new CMTFBundleProvider(g_sync, LOOKBACK_MINS);
+   g_bp   = new CMTFBundleProvider("MQLBasic\\CustomBarSync\\ProviderBar", false, tf_sel, LOOKBACK_MINS);
    g_pub  = new CMTFBundlePublisher(g_bp);
    
    // 2. Actorの生成と開始
@@ -123,7 +121,6 @@ int OnInit()
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason)
 {
-   if(g_sync  != NULL) { delete g_sync;  g_sync  = NULL; }
    if(g_bp    != NULL) { delete g_bp;    g_bp    = NULL; }
    if(g_pub   != NULL) { delete g_pub;   g_pub   = NULL; }
    if(g_actor != NULL) { delete g_actor; g_actor = NULL; }
@@ -147,8 +144,7 @@ int OnCalculate(const int rates_total,
    if(g_pub == NULL) return 0;
    
    // 1. バー同期と配信の実行（過去バーを含む）
-   if(g_sync.UpdateAll())
-      g_pub.Update();
+   g_pub.Update();
    
    // 2. リアルタイムティックの配信
    MqlTick last_tick;
