@@ -27,7 +27,7 @@
 
 #property indicator_label5  "S2"
 #property indicator_type5   DRAW_LINE
-#property indicator_color5  clrGreen
+#property indicator_color5  clrGreen //---
 
 #property indicator_label6  "M1"
 #property indicator_type6   DRAW_NONE

@@ -296,25 +296,34 @@ private:
     CArrayObj         m_bundles;
     datetime          m_last_sync_time;
     int               m_lookback_minutes;
+    int               m_prev_m1_total;   // M1 bar 数の増加検知用
 
 public:
     CMTFBundleProvider(CMTFSynchronizer* sync, int lookback_mins = 0) 
-        : m_sync(sync), m_lookback_minutes(lookback_mins), m_last_sync_time(0) {
+        : m_sync(sync), m_lookback_minutes(lookback_mins), m_last_sync_time(0), m_prev_m1_total(0) {
         m_bundles.FreeMode(true);
     }
     
     // 1分刻みの時間軸ベースでBundleを生成（欠損に強い設計）
     void Update() {
+        // 1. まず全TFのデータを更新する
+        m_sync.UpdateAll();
+
+        // 2. M1 bar 数が増加していなければスキップ
+        //    （bar 追加前に Update が走っても m_last_sync_time を進めない）
+        int current_m1_total = m_sync.M1Total();
+        if(current_m1_total <= m_prev_m1_total) return;
+
         datetime current_min = TimeCurrent();
         current_min -= (current_min % 60); 
 
-        // 1. 開始時刻の決定
+        // 3. 開始時刻の決定
         datetime t_start;
         if(m_last_sync_time == 0) {
             if(m_lookback_minutes > 0) {
                 t_start = current_min - (m_lookback_minutes * 60);
             } else {
-                if(m_sync.M1Total() == 0) return;
+                if(current_m1_total == 0) return;
                 // 1m足の最も古い時刻を開始点とする
                 t_start = (datetime)m_sync.M1At(0).data.ts_event;
             }
@@ -323,7 +332,7 @@ public:
             t_start = m_last_sync_time + 60;
         }
 
-        // 2. 現在分まで1分づつインクリメントして同期
+        // 4. 現在分まで1分づつインクリメントして同期
         for(datetime t = t_start; t <= current_min; t += 60) {
             CMTFBarBundle* src = m_sync.SyncAtLevel(t);
             
@@ -346,6 +355,9 @@ public:
             
             m_last_sync_time = t;
         }
+
+        // 5. 処理済みの M1 bar 数を記録
+        m_prev_m1_total = current_m1_total;
     }
     
     // datetimeベースの二部探索
