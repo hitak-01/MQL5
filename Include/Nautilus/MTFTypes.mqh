@@ -16,7 +16,7 @@ enum ENUM_TF_MASK {
     TF_H4  = 0x10,
     TF_D1  = 0x20, // 追加
     TF_ALL = 0x3F
-};
+};//
 
 class CMTFBarBundle : public CObject {
 public:
@@ -314,7 +314,7 @@ public:
         int current_m1_total = m_sync.M1Total();
         if(current_m1_total <= m_prev_m1_total) return;
 
-        datetime current_min = TimeCurrent();
+        datetime current_min = (datetime)m_sync.M1At(current_m1_total - 1).data.ts_event;
         current_min -= (current_min % 60); 
 
         // 3. 開始時刻の決定

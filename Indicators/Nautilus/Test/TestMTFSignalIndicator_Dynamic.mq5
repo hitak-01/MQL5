@@ -24,7 +24,7 @@
 #property indicator_type3   DRAW_COLOR_ARROW
 #property indicator_color3  clrLime, clrRed, clrGray
 #property indicator_width3  2
-
+//
 #include <nautilus/core.mqh>
 #include <nautilus/MTFSignal.mqh>
 #include <nautilus/signals/MATrendSignal.mqh>
