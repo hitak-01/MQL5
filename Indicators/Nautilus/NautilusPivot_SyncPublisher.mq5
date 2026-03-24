@@ -172,8 +172,8 @@ int OnInit()
       }
    }
 
-   // 1. 同期・配信システムの初期化 (現在の足とD1のみに限定)
-   int tf_mask = _GetPeriodMask(_Period) | TF_D1;
+   // 1. 同期・配信システムの初期化 (BundleProviderのハブとしてM1が必須のため追加)
+   int tf_mask = _GetPeriodMask(_Period) | TF_D1 | TF_M1;
    g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", false, tf_mask);
    g_bp   = new CMTFBundleProvider(g_sync);//InpLookbackMins
    g_pub  = new CMTFBundlePublisher(g_bp);

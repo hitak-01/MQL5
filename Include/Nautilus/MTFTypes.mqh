@@ -283,8 +283,50 @@ public:
         return -1;
     }
 
-    int M1Total() const { return f_m1.Total(); }
-    CBar* M1At(int index) const { return f_m1.At(index); }
+    /**
+     * @brief 有効なTFのうち最も小さいTFの最古のバーの時刻を取得する
+     * @return 最古のバー時刻。全TFでバーが存在しない場合は 0 を返す。
+     */
+    datetime GetOldestTimeOfSmallestTF() const {
+        if(f_m1  != NULL && f_m1.Total() > 0)  return (datetime)f_m1.At(0).data.ts_event;
+        if(f_m5  != NULL && f_m5.Total() > 0)  return (datetime)f_m5.At(0).data.ts_event;
+        if(f_m15 != NULL && f_m15.Total() > 0) return (datetime)f_m15.At(0).data.ts_event;
+        if(f_h1  != NULL && f_h1.Total() > 0)  return (datetime)f_h1.At(0).data.ts_event;
+        if(f_h4  != NULL && f_h4.Total() > 0)  return (datetime)f_h4.At(0).data.ts_event;
+        if(f_d1  != NULL && f_d1.Total() > 0)  return (datetime)f_d1.At(0).data.ts_event;
+        return 0;
+    }
+
+    /**
+     * @brief 有効なTFのうち最も小さいTFの最新のバーの時刻を取得する
+     * @return 最新のバー時刻。全TFでバーが存在しない場合は 0 を返す。
+     */
+    datetime GetNewestTimeOfSmallestTF() const {
+        if(f_m1  != NULL && f_m1.Total() > 0)  return (datetime)f_m1.At(f_m1.Total() - 1).data.ts_event;
+        if(f_m5  != NULL && f_m5.Total() > 0)  return (datetime)f_m5.At(f_m5.Total() - 1).data.ts_event;
+        if(f_m15 != NULL && f_m15.Total() > 0) return (datetime)f_m15.At(f_m15.Total() - 1).data.ts_event;
+        if(f_h1  != NULL && f_h1.Total() > 0)  return (datetime)f_h1.At(f_h1.Total() - 1).data.ts_event;
+        if(f_h4  != NULL && f_h4.Total() > 0)  return (datetime)f_h4.At(f_h4.Total() - 1).data.ts_event;
+        if(f_d1  != NULL && f_d1.Total() > 0)  return (datetime)f_d1.At(f_d1.Total() - 1).data.ts_event;
+        return 0;
+    }
+
+    /**
+     * @brief 有効な全TFのバー総数を返す（増加検知用）
+     */
+    int GetTotalBarsCount() const {
+        int total = 0;
+        if(f_m1  != NULL) total += f_m1.Total();
+        if(f_m5  != NULL) total += f_m5.Total();
+        if(f_m15 != NULL) total += f_m15.Total();
+        if(f_h1  != NULL) total += f_h1.Total();
+        if(f_h4  != NULL) total += f_h4.Total();
+        if(f_d1  != NULL) total += f_d1.Total();
+        return total;
+    }
+
+    int M1Total() const { return (f_m1 != NULL) ? f_m1.Total() : 0; }
+    CBar* M1At(int index) const { return (f_m1 != NULL) ? f_m1.At(index) : NULL; }
 };
 //+------------------------------------------------------------------+
 //| Bundleを自動で生成・履歴管理するクラス                           |
@@ -296,26 +338,28 @@ private:
     CArrayObj         m_bundles;
     datetime          m_last_sync_time;
     int               m_lookback_minutes;
-    int               m_prev_m1_total;   // M1 bar 数の増加検知用
+    int               m_prev_total_bars; // 全TFのバー数増加検知用
 
 public:
     CMTFBundleProvider(CMTFSynchronizer* sync, int lookback_mins = 0) 
-        : m_sync(sync), m_lookback_minutes(lookback_mins), m_last_sync_time(0), m_prev_m1_total(0) {
+        : m_sync(sync), m_lookback_minutes(lookback_mins), m_last_sync_time(0), m_prev_total_bars(0) {
         m_bundles.FreeMode(true);
     }
+    
     
     // 1分刻みの時間軸ベースでBundleを生成（欠損に強い設計）
     void Update() {
         // 1. まず全TFのデータを更新する
         m_sync.UpdateAll();
 
-        // 2. M1 bar 数が増加していなければスキップ
-        //    （bar 追加前に Update が走っても m_last_sync_time を進めない）
-        int current_m1_total = m_sync.M1Total();
-        if(current_m1_total <= m_prev_m1_total) return;
+        // 2. 有効な全TFのバー数合計が増加していなければスキップ
+        int current_total_bars = m_sync.GetTotalBarsCount();
+        if(current_total_bars <= m_prev_total_bars) return;
 
-        datetime current_min = (datetime)m_sync.M1At(current_m1_total - 1).data.ts_event;
-        current_min -= (current_min % 60); 
+        // 目標時刻（上限）の設定: 最小TFの最新バー時刻を取得
+        datetime current_min = m_sync.GetNewestTimeOfSmallestTF();
+        if(current_min == 0) return; // バーが存在しなければスキップ
+        current_min -= (current_min % 60);
 
         // 3. 開始時刻の決定
         datetime t_start;
@@ -323,12 +367,15 @@ public:
             if(m_lookback_minutes > 0) {
                 t_start = current_min - (m_lookback_minutes * 60);
             } else {
-                if(current_m1_total == 0) return;
-                // 1m足の最も古い時刻を開始点とする
-                t_start = (datetime)m_sync.M1At(0).data.ts_event;
+                t_start = m_sync.GetOldestTimeOfSmallestTF();
+                // バーが存在しないため開始時間を決定できない場合は一旦スキップする
+                if(t_start == 0) return;
+                
+                // 必要であれば秒未満を切り捨て
+                t_start -= (t_start % 60);
             }
         } else {
-            // 続きから
+            // 続きから走査
             t_start = m_last_sync_time + 60;
         }
 
@@ -356,8 +403,8 @@ public:
             m_last_sync_time = t;
         }
 
-        // 5. 処理済みの M1 bar 数を記録
-        m_prev_m1_total = current_m1_total;
+        // 5. 処理済みの全TFバー数を記録
+        m_prev_total_bars = current_total_bars;
     }
     
     // datetimeベースの二部探索
