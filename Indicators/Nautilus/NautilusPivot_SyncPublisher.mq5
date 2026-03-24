@@ -171,7 +171,7 @@ int OnInit()
 
    // 1. 同期・配信システムの初期化 (BundleProviderのハブとしてM1が必須のため追加)
    STFSelection tf_sel;
-   tf_sel.use_m1  = false;
+   tf_sel.use_m1  =  (_Period == PERIOD_M1);
    tf_sel.use_m5  = (_Period == PERIOD_M5);
    tf_sel.use_m15 = (_Period == PERIOD_M15);
    tf_sel.use_h1  = (_Period == PERIOD_H1);

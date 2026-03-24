@@ -344,8 +344,17 @@ public:
         return total;
     }
 
-    int M1Total() const { return (f_m1 != NULL) ? f_m1.Total() : 0; }
-    CBar* M1At(int index) const { return (f_m1 != NULL) ? f_m1.At(index) : NULL; }
+    /**
+     * @brief 最小の有効TFが欠損しているのに上位TFが存在する状態か判定（例外検知用）
+     */
+    bool IsSmallestTFMissingButUpperHit(const CMTFBarBundle* b) const {
+        if (m_tf_sel.use_m1)  return (!b.has_m1  && (b.has_m5  || b.has_m15 || b.has_h1 || b.has_h4 || b.has_d1));
+        if (m_tf_sel.use_m5)  return (!b.has_m5  && (b.has_m15 || b.has_h1  || b.has_h4 || b.has_d1));
+        if (m_tf_sel.use_m15) return (!b.has_m15 && (b.has_h1  || b.has_h4  || b.has_d1));
+        if (m_tf_sel.use_h1)  return (!b.has_h1  && (b.has_h4  || b.has_d1));
+        if (m_tf_sel.use_h4)  return (!b.has_h4  && (b.has_d1));
+        return false;
+    }
 };
 //+------------------------------------------------------------------+
 //| Bundleを自動で生成・履歴管理するクラス                           |
@@ -376,22 +385,27 @@ public:
         if(current_total_bars <= m_prev_total_bars) return;
 
         // 目標時刻（上限）の設定: 最小TFの最新バー時刻を取得
-        datetime current_min = m_sync.GetNewestTimeOfSmallestTF();
+        //datetime current_min = m_sync.GetNewestTimeOfSmallestTF();
+        datetime current_min = TimeCurrent()-60;
+        //Print(current_min,",",TimeCurrent());
+        
         if(current_min == 0) return; // バーが存在しなければスキップ
         current_min -= (current_min % 60);
 
         // 3. 開始時刻の決定
         datetime t_start;
         if(m_last_sync_time == 0) {
+            datetime oldest_available = m_sync.GetOldestTimeOfSmallestTF();
+            if(oldest_available == 0) return; // バーが存在しないため開始時間を決定できない場合は一旦スキップする
+            oldest_available -= (oldest_available % 60);
+
             if(m_lookback_minutes > 0) {
                 t_start = current_min - (m_lookback_minutes * 60);
+                if(t_start < oldest_available) {
+                    t_start = oldest_available; // 取得可能な最古より昔を指定された場合は、取得可能な最古に制限
+                }
             } else {
-                t_start = m_sync.GetOldestTimeOfSmallestTF();
-                // バーが存在しないため開始時間を決定できない場合は一旦スキップする
-                if(t_start == 0) return;
-                
-                // 必要であれば秒未満を切り捨て
-                t_start -= (t_start % 60);
+                t_start = oldest_available;
             }
         } else {
             // 続きから走査
@@ -409,9 +423,9 @@ public:
                 continue;
             }
 
-            // 例外チェック: M1がないのに上位足がある場合
-            if(!src.has_m1 && (src.has_m5 || src.has_m15 || src.has_h1 || src.has_h4)) {
-                Alert(StringFormat("Bundle EXCEPTION: M1 missing but Upper TF hit at %s", TimeToString(t)));
+            // 例外チェック: 最小TFがないのに上位足がある場合
+            if(m_sync.IsSmallestTFMissingButUpperHit(src)) {
+                Alert(StringFormat("Bundle EXCEPTION: Smallest TF missing but Upper TF hit at %s", TimeToString(t)));
             }
 
             // 有効なBundleとして保存
