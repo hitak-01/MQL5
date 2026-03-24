@@ -118,7 +118,7 @@ private:
       // 当日の開始時刻に基づきPivotレベルを取得
       if(!m_pivot.get_levels_for_time(bar_time, levels)) return;
 
-      int idx = iBarShift(_Symbol, _Period, bar_time, false);
+      int idx = g_sync.GetBarShift(_Period, bar_time);
       if(idx < 0 || idx >= ArraySize(PPBuffer)) return;
 
       PPBuffer[idx] = levels.pp;
@@ -175,7 +175,7 @@ int OnInit()
    // 1. 同期・配信システムの初期化 (現在の足とD1のみに限定)
    int tf_mask = _GetPeriodMask(_Period) | TF_D1;
    g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", false, tf_mask);
-   g_bp   = new CMTFBundleProvider(g_sync, InpLookbackMins);
+   g_bp   = new CMTFBundleProvider(g_sync);//InpLookbackMins
    g_pub  = new CMTFBundlePublisher(g_bp);
    
    // 2. Actorの生成と開始
