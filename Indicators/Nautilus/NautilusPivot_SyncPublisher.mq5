@@ -54,9 +54,6 @@ CMTFBundlePublisher *g_pub  = NULL;
 double PPBuffer[], R1Buffer[], R2Buffer[], S1Buffer[], S2Buffer[];
 double M1Buffer[], M2Buffer[], M3Buffer[], M4Buffer[];
 
-// --- Helper Prototypes ---
-int _GetPeriodMask(ENUM_TIMEFRAMES tf);
-
 // --- Pivot Actor ---
 class PivotSyncActor : public Actor
 {
@@ -173,8 +170,14 @@ int OnInit()
    }
 
    // 1. 同期・配信システムの初期化 (BundleProviderのハブとしてM1が必須のため追加)
-   int tf_mask = _GetPeriodMask(_Period) | TF_D1 | TF_M1;
-   g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", false, tf_mask);
+   STFSelection tf_sel;
+   tf_sel.use_m1  = false;
+   tf_sel.use_m5  = (_Period == PERIOD_M5);
+   tf_sel.use_m15 = (_Period == PERIOD_M15);
+   tf_sel.use_h1  = (_Period == PERIOD_H1);
+   tf_sel.use_h4  = (_Period == PERIOD_H4);
+   tf_sel.use_d1  = true;
+   g_sync = new CMTFSynchronizer("MQLBasic\\CustomBarSync\\ProviderBar", false, tf_sel);
    g_bp   = new CMTFBundleProvider(g_sync);//InpLookbackMins
    g_pub  = new CMTFBundlePublisher(g_bp);
    
@@ -220,17 +223,4 @@ int OnCalculate(const int rates_total,
    return(rates_total);
 }
 
-// --- Helper ---
-int _GetPeriodMask(ENUM_TIMEFRAMES tf)
-{
-   switch(tf)
-   {
-      case PERIOD_M1:  return TF_M1;
-      case PERIOD_M5:  return TF_M5;
-      case PERIOD_M15: return TF_M15;
-      case PERIOD_H1:  return TF_H1;
-      case PERIOD_H4:  return TF_H4;
-      case PERIOD_D1:  return TF_D1;
-   }
-   return TF_ALL;
-}
+// --- (Helper removed) ---

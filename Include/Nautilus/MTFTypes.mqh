@@ -8,15 +8,23 @@
 
 #include <nautilus/core.mqh>
 
-enum ENUM_TF_MASK {
-    TF_M1  = 0x01,
-    TF_M5  = 0x02,
-    TF_M15 = 0x04,
-    TF_H1  = 0x08,
-    TF_H4  = 0x10,
-    TF_D1  = 0x20, // 追加
-    TF_ALL = 0x3F
-};//
+struct STFSelection {
+    bool use_m1;
+    bool use_m5;
+    bool use_m15;
+    bool use_h1;
+    bool use_h4;
+    bool use_d1;
+    
+    STFSelection() {
+        use_m1  = true;
+        use_m5  = true;
+        use_m15 = true;
+        use_h1  = true;
+        use_h4  = true;
+        use_d1  = true;
+    }
+};
 
 class CMTFBarBundle : public CObject {
 public:
@@ -213,18 +221,29 @@ private:
     CMTFDataFetcher* f_h4;
     CMTFDataFetcher* f_d1;
     CMTFBarBundle*   m_bundle;
-    int              m_tf_mask;
+    STFSelection     m_tf_sel;
+
+private:
+    void InitFetchers(string provider_path, bool include_latest) {
+        f_m1  = (m_tf_sel.use_m1)  ? new CMTFDataFetcher(_Symbol, PERIOD_M1,  provider_path, include_latest) : NULL;
+        f_m5  = (m_tf_sel.use_m5)  ? new CMTFDataFetcher(_Symbol, PERIOD_M5,  provider_path, include_latest) : NULL;
+        f_m15 = (m_tf_sel.use_m15) ? new CMTFDataFetcher(_Symbol, PERIOD_M15, provider_path, include_latest) : NULL;
+        f_h1  = (m_tf_sel.use_h1)  ? new CMTFDataFetcher(_Symbol, PERIOD_H1,  provider_path, include_latest) : NULL;
+        f_h4  = (m_tf_sel.use_h4)  ? new CMTFDataFetcher(_Symbol, PERIOD_H4,  provider_path, include_latest) : NULL;
+        f_d1  = (m_tf_sel.use_d1)  ? new CMTFDataFetcher(_Symbol, PERIOD_D1,  provider_path, include_latest) : NULL;
+        m_bundle = new CMTFBarBundle(0);
+    }
 
 public:
-    CMTFSynchronizer(string provider_path, bool include_latest = false, int tf_mask = TF_ALL) {
-        m_tf_mask = tf_mask;
-        f_m1  = ((m_tf_mask & TF_M1) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_M1,  provider_path, include_latest) : NULL;
-        f_m5  = ((m_tf_mask & TF_M5) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_M5,  provider_path, include_latest) : NULL;
-        f_m15 = ((m_tf_mask & TF_M15) != 0) ? new CMTFDataFetcher(_Symbol, PERIOD_M15, provider_path, include_latest) : NULL;
-        f_h1  = ((m_tf_mask & TF_H1) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_H1,  provider_path, include_latest) : NULL;
-        f_h4  = ((m_tf_mask & TF_H4) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_H4,  provider_path, include_latest) : NULL;
-        f_d1  = ((m_tf_mask & TF_D1) != 0)  ? new CMTFDataFetcher(_Symbol, PERIOD_D1,  provider_path, include_latest) : NULL;
-        m_bundle = new CMTFBarBundle(0);
+    CMTFSynchronizer(string provider_path, bool include_latest, const STFSelection &selection) {
+        m_tf_sel = selection;
+        InitFetchers(provider_path, include_latest);
+    }
+    
+    CMTFSynchronizer(string provider_path, bool include_latest = false) {
+        STFSelection sel;
+        m_tf_sel = sel;
+        InitFetchers(provider_path, include_latest);
     }
     ~CMTFSynchronizer() {
         if(f_m1 != NULL)  delete f_m1;  if(f_m5 != NULL)  delete f_m5;  if(f_m15 != NULL) delete f_m15;
