@@ -59,6 +59,7 @@ private:
     CArrayObj m_bars; 
     int m_prev_bars;
     bool m_include_latest;
+    int m_added_count; // 今回のUpdateで追加されたBarの数
 
 public:
     CMTFDataFetcher(string sym, ENUM_TIMEFRAMES tf, string provider_path, bool include_latest = false) {
@@ -71,6 +72,7 @@ public:
         }
         m_bars.FreeMode(true); 
         m_prev_bars = 0;
+        m_added_count = 0;
     }
     ~CMTFDataFetcher() { 
         m_bars.Clear();
@@ -78,6 +80,7 @@ public:
     }
     
     bool Update() {
+        m_added_count = 0; // 開始時にリセット
         if(m_handle == INVALID_HANDLE) return false;
         int calculated = BarsCalculated(m_handle);
         if(calculated <= 0) return false;
@@ -150,6 +153,7 @@ public:
                 raw_bar.ts_event = ts;
                 raw_bar.ts_init  = ts;
                 m_bars.Add(new CBar(raw_bar)); 
+                m_added_count++; // 追加をカウント
             }
         }
         
@@ -210,6 +214,7 @@ public:
 
     int Total() const { return m_bars.Total(); }
     CBar* At(int index) const { return (CBar*)m_bars.At(index); }
+    int AddedCount() const { return m_added_count; }
 };
 
 class CMTFSynchronizer {
@@ -302,6 +307,18 @@ public:
         return -1;
     }
 
+    CMTFDataFetcher* GetFetcher(ENUM_TIMEFRAMES tf) const {
+        switch(tf) {
+            case PERIOD_M1:  return f_m1;
+            case PERIOD_M5:  return f_m5;
+            case PERIOD_M15: return f_m15;
+            case PERIOD_H1:  return f_h1;
+            case PERIOD_H4:  return f_h4;
+            case PERIOD_D1:  return f_d1;
+        }
+        return NULL;
+    }
+
     /**
      * @brief 有効なTFのうち最も小さいTFの最古のバーの時刻を取得する
      * @return 最古のバー時刻。全TFでバーが存在しない場合は 0 を返す。
@@ -391,29 +408,32 @@ public:
         }
     }
     
+    CMTFSynchronizer* Sync() const { return m_sync; }
+    datetime LastSyncTime() const { return m_last_sync_time; }
+    
     
     // 1分刻みの時間軸ベースでBundleを生成（欠損に強い設計）
-    void Update() {
+    bool  Update() {
         // 1. まず全TFのデータを更新する
-        if(!m_sync.UpdateAll()) return;
+        if(!m_sync.UpdateAll()) return false;
 
         // 2. 有効な全TFのバー数合計が増加していなければスキップ
         int current_total_bars = m_sync.GetTotalBarsCount();
-        if(current_total_bars <= m_prev_total_bars) return;
+        if(current_total_bars <= m_prev_total_bars) return false;
 
         // 目標時刻（上限）の設定: 最小TFの最新バー時刻を取得
         //datetime current_min = m_sync.GetNewestTimeOfSmallestTF();
         datetime current_min = TimeCurrent()-60;
         //Print(current_min,",",TimeCurrent());
         
-        if(current_min == 0) return; // バーが存在しなければスキップ
+        if(current_min == 0) return false; // バーが存在しなければスキップ
         current_min -= (current_min % 60);
 
         // 3. 開始時刻の決定
         datetime t_start;
         if(m_last_sync_time == 0) {
             datetime oldest_available = m_sync.GetOldestTimeOfSmallestTF();
-            if(oldest_available == 0) return; // バーが存在しないため開始時間を決定できない場合は一旦スキップする
+            if(oldest_available == 0) return false; // バーが存在しないため開始時間を決定できない場合は一旦スキップする
             oldest_available -= (oldest_available % 60);
 
             if(m_lookback_minutes > 0) {
@@ -455,6 +475,7 @@ public:
 
         // 5. 処理済みの全TFバー数を記録
         m_prev_total_bars = current_total_bars;
+        return true;
     }
     
     // datetimeベースの二部探索

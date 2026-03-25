@@ -33,7 +33,35 @@ public:
     {
         if(m_bp == NULL) return;
         
-        m_bp.Update();
+        if(!m_bp.Update()) return;
+      
+        
+        // --- [ADD] 遅延配信Barの単発補填セクション ---
+        CMTFSynchronizer* sync = m_bp.Sync();
+        if(sync != NULL) {
+            ENUM_TIMEFRAMES tfs[] = {PERIOD_M1, PERIOD_M5, PERIOD_M15, PERIOD_H1, PERIOD_H4, PERIOD_D1};
+            datetime last_synced = m_bp.LastSyncTime();
+            
+            for(int i=0; i<ArraySize(tfs); i++) {
+                CMTFDataFetcher* f = sync.GetFetcher(tfs[i]);
+                if(f == NULL) continue;
+                
+                int count = f.AddedCount();
+                int total = f.Total();
+                for(int j = total - count; j < total; j++) {
+                    CBar* b = f.At(j);
+                    if(b == NULL) continue;
+                    // 同期済み時刻（1分足Bundleの最新）よりも、Barの終了時刻（開始時刻 + Timeframe分）が過去であれば遅延とみなす
+                    if((datetime)b.data.ts_event + PeriodSeconds(tfs[i]) <= last_synced) {
+                        Alert(StringFormat("[BundlePublisher] Delayed Bar Found: %s, TF: %s, BarTime: %s, AlreadySyncedUntil: %s", 
+                                          m_symbol, EnumToString(tfs[i]), TimeToString((datetime)b.data.ts_event), TimeToString(last_synced)));
+                        _publish(tfs[i], b.data, true); 
+                    }
+                }
+            }
+        }
+        // ------------------------------------------
+
         int total = m_bp.Total();
         
         for(int i = m_last_index; i < total; i++)

@@ -176,7 +176,7 @@ int OnInit()
    tf_sel.use_h1  = (_Period == PERIOD_H1);
    tf_sel.use_h4  = (_Period == PERIOD_H4);
    tf_sel.use_d1  = true;
-   g_bp   = new CMTFBundleProvider("MQLBasic\\CustomBarSync\\ProviderBar", false, tf_sel, InpLookbackMins);
+   g_bp   = new CMTFBundleProvider("MQLBasic\\CustomBarSync\\ProviderBar",false, tf_sel, InpLookbackMins);
    g_pub  = new CMTFBundlePublisher(g_bp);
    
    // 2. Actorの生成と開始
