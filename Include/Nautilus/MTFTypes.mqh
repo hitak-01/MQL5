@@ -7,6 +7,7 @@
 #define NAUTILUS_MTFTYPES_MQH
 
 #include <nautilus/core.mqh>
+#include <Arrays\ArrayInt.mqh>
 
 struct STFSelection {
     bool use_m1;
@@ -51,7 +52,7 @@ public:
 
 #define bundle CMTFBarBundle
 
-class CMTFDataFetcher {
+class CMTFDataFetcher : public CObject {
 private:
     int m_handle;
     ENUM_TIMEFRAMES m_tf;
@@ -215,161 +216,171 @@ public:
     int Total() const { return m_bars.Total(); }
     CBar* At(int index) const { return (CBar*)m_bars.At(index); }
     int AddedCount() const { return m_added_count; }
+    ENUM_TIMEFRAMES Timeframe() const { return m_tf; }
 };
 
 class CMTFSynchronizer {
 private:
-    CMTFDataFetcher* f_m1;
-    CMTFDataFetcher* f_m5;
-    CMTFDataFetcher* f_m15;
-    CMTFDataFetcher* f_h1;
-    CMTFDataFetcher* f_h4;
-    CMTFDataFetcher* f_d1;
-    CMTFBarBundle*   m_bundle;
-    STFSelection     m_tf_sel;
+    CArrayObj m_fetchers;   // CMTFDataFetcher*
+    CArrayInt m_tfs;        // ENUM_TIMEFRAMES を int で格納
+    CMTFBarBundle* m_bundle;
+
+public:
+    // TFに応じたメンバ操作ヘルパ (MQL5ではメンバへのポインタ取得が制限されるため関数化)
+    void SetBundleData(CMTFBarBundle* b, ENUM_TIMEFRAMES tf, const Bar &data, bool has) const {
+        switch(tf) {
+            case PERIOD_M1:  b.m1 = data; b.has_m1 = has; break;
+            case PERIOD_M5:  b.m5 = data; b.has_m5 = has; break;
+            case PERIOD_M15: b.m15 = data; b.has_m15 = has; break;
+            case PERIOD_H1:  b.h1 = data; b.has_h1 = has; break;
+            case PERIOD_H4:  b.h4 = data; b.has_h4 = has; break;
+            case PERIOD_D1:  b.d1 = data; b.has_d1 = has; break;
+        }
+    }
+    
+    bool GetBundleHas(const CMTFBarBundle* b, ENUM_TIMEFRAMES tf) const {
+        switch(tf) {
+            case PERIOD_M1:  return b.has_m1;
+            case PERIOD_M5:  return b.has_m5;
+            case PERIOD_M15: return b.has_m15;
+            case PERIOD_H1:  return b.has_h1;
+            case PERIOD_H4:  return b.has_h4;
+            case PERIOD_D1:  return b.has_d1;
+        }
+        return false;
+    }
+
+    // バーのコピーを返すヘルパ
+    void GetBundleBar(const CMTFBarBundle* b, ENUM_TIMEFRAMES tf, Bar &out_bar) const {
+        switch(tf) {
+            case PERIOD_M1:  out_bar = b.m1;  break;
+            case PERIOD_M5:  out_bar = b.m5;  break;
+            case PERIOD_M15: out_bar = b.m15; break;
+            case PERIOD_H1:  out_bar = b.h1;  break;
+            case PERIOD_H4:  out_bar = b.h4;  break;
+            case PERIOD_D1:  out_bar = b.d1;  break;
+        }
+    }
+
+    ENUM_TIMEFRAMES GetTF(int index) const { return (ENUM_TIMEFRAMES)m_tfs.At(index); }
+    int GetTFCount() const { return m_tfs.Total(); }
 
 private:
-    void InitFetchers(string provider_path, bool include_latest) {
-        f_m1  = (m_tf_sel.use_m1)  ? new CMTFDataFetcher(_Symbol, PERIOD_M1,  provider_path, include_latest) : NULL;
-        f_m5  = (m_tf_sel.use_m5)  ? new CMTFDataFetcher(_Symbol, PERIOD_M5,  provider_path, include_latest) : NULL;
-        f_m15 = (m_tf_sel.use_m15) ? new CMTFDataFetcher(_Symbol, PERIOD_M15, provider_path, include_latest) : NULL;
-        f_h1  = (m_tf_sel.use_h1)  ? new CMTFDataFetcher(_Symbol, PERIOD_H1,  provider_path, include_latest) : NULL;
-        f_h4  = (m_tf_sel.use_h4)  ? new CMTFDataFetcher(_Symbol, PERIOD_H4,  provider_path, include_latest) : NULL;
-        f_d1  = (m_tf_sel.use_d1)  ? new CMTFDataFetcher(_Symbol, PERIOD_D1,  provider_path, include_latest) : NULL;
+    void InitFetchers(string provider_path, bool include_latest, const ENUM_TIMEFRAMES &tfs[]) {
+        m_fetchers.Clear();
+        m_tfs.Clear();
+        for(int i=0; i<ArraySize(tfs); i++) {
+            ENUM_TIMEFRAMES tf = tfs[i];
+            m_tfs.Add((int)tf);
+            m_fetchers.Add(new CMTFDataFetcher(_Symbol, tf, provider_path, include_latest));
+        }
         m_bundle = new CMTFBarBundle(0);
     }
 
 public:
-    CMTFSynchronizer(string provider_path, bool include_latest, const STFSelection &selection) {
-        m_tf_sel = selection;
-        InitFetchers(provider_path, include_latest);
+    CMTFSynchronizer(string provider_path, bool include_latest, const ENUM_TIMEFRAMES &tfs[]) {
+        m_fetchers.FreeMode(true);
+        InitFetchers(provider_path, include_latest, tfs);
     }
     
+    // 後方互換性用 (デフォルトTF設定)
     CMTFSynchronizer(string provider_path, bool include_latest = false) {
-        STFSelection sel;
-        m_tf_sel = sel;
-        InitFetchers(provider_path, include_latest);
+        m_fetchers.FreeMode(true);
+        ENUM_TIMEFRAMES default_tfs[] = {PERIOD_M1, PERIOD_M5, PERIOD_M15, PERIOD_H1, PERIOD_H4, PERIOD_D1};
+        InitFetchers(provider_path, include_latest, default_tfs);
     }
+    
     ~CMTFSynchronizer() {
-        if(f_m1 != NULL)  delete f_m1;  if(f_m5 != NULL)  delete f_m5;  if(f_m15 != NULL) delete f_m15;
-        if(f_h1 != NULL)  delete f_h1;  if(f_h4 != NULL)  delete f_h4;  if(f_d1 != NULL)  delete f_d1;
+        m_fetchers.Clear();
         delete m_bundle;
     }
 
     bool UpdateAll() {
         bool ok = true;
-        if(f_m1 != NULL)  ok &= f_m1.Update();
-        if(f_m5 != NULL)  ok &= f_m5.Update();
-        if(f_m15 != NULL) ok &= f_m15.Update();
-        if(f_h1 != NULL)  ok &= f_h1.Update();
-        if(f_h4 != NULL)  ok &= f_h4.Update();
-        if(f_d1 != NULL)  ok &= f_d1.Update();
+        for(int i=0; i<m_fetchers.Total(); i++) {
+            CMTFDataFetcher* f = (CMTFDataFetcher*)m_fetchers.At(i);
+            ok &= f.Update();
+        }
         return ok;
     }
 
     CMTFBarBundle* SyncAtLevel(datetime arbitrary_time) {
         m_bundle.time = arbitrary_time;
-        
-        CBar* b;
-        b = (f_m1 != NULL) ? f_m1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M1)) : NULL;
-        if(b != NULL) { m_bundle.m1 = b.data; m_bundle.has_m1 = true; } else { m_bundle.has_m1 = false; }
-        
-        b = (f_m5 != NULL) ? f_m5.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M5)) : NULL;
-        if(b != NULL) { m_bundle.m5 = b.data; m_bundle.has_m5 = true; } else { m_bundle.has_m5 = false; }
-        
-        b = (f_m15 != NULL) ? f_m15.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_M15)) : NULL;
-        if(b != NULL) { m_bundle.m15 = b.data; m_bundle.has_m15 = true; } else { m_bundle.has_m15 = false; }
-        
-        b = (f_h1 != NULL) ? f_h1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H1)) : NULL;
-        if(b != NULL) { m_bundle.h1 = b.data; m_bundle.has_h1 = true; } else { m_bundle.has_h1 = false; }
-        
-        b = (f_h4 != NULL) ? f_h4.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_H4)) : NULL;
-        if(b != NULL) { m_bundle.h4 = b.data; m_bundle.has_h4 = true; } else { m_bundle.has_h4 = false; }
-        
-        b = (f_d1 != NULL) ? f_d1.GetBarByTime(arbitrary_time - PeriodSeconds(PERIOD_D1)) : NULL;
-        if(b != NULL) { m_bundle.d1 = b.data; m_bundle.has_d1 = true; } else { m_bundle.has_d1 = false; }
-        
+        for(int i=0; i<m_fetchers.Total(); i++) {
+            ENUM_TIMEFRAMES tf = (ENUM_TIMEFRAMES)m_tfs.At(i);
+            CMTFDataFetcher* f = (CMTFDataFetcher*)m_fetchers.At(i);
+
+            CBar* b = f.GetBarByTime(arbitrary_time - PeriodSeconds(tf));
+            Bar data;
+            bool has = (b != NULL);
+            if(has) data = b.data;
+            SetBundleData(m_bundle, tf, data, has);
+        }
         return m_bundle;
     }
 
-    /**
-     * @brief 指定TFの fetcher から直接 bar shift を計算する（iBarShift 代替）
-     */
     int GetBarShift(ENUM_TIMEFRAMES tf, datetime target_time) const {
-        switch(tf) {
-            case PERIOD_M1:  return (f_m1  != NULL) ? f_m1.GetBarShift(target_time)  : -1;
-            case PERIOD_M5:  return (f_m5  != NULL) ? f_m5.GetBarShift(target_time)  : -1;
-            case PERIOD_M15: return (f_m15 != NULL) ? f_m15.GetBarShift(target_time) : -1;
-            case PERIOD_H1:  return (f_h1  != NULL) ? f_h1.GetBarShift(target_time)  : -1;
-            case PERIOD_H4:  return (f_h4  != NULL) ? f_h4.GetBarShift(target_time)  : -1;
-            case PERIOD_D1:  return (f_d1  != NULL) ? f_d1.GetBarShift(target_time)  : -1;
+        for(int i=0; i<m_fetchers.Total(); i++) {
+            if((ENUM_TIMEFRAMES)m_tfs.At(i) == tf) {
+                CMTFDataFetcher* f = (CMTFDataFetcher*)m_fetchers.At(i);
+                return f.GetBarShift(target_time);
+            }
         }
         return -1;
     }
 
     CMTFDataFetcher* GetFetcher(ENUM_TIMEFRAMES tf) const {
-        switch(tf) {
-            case PERIOD_M1:  return f_m1;
-            case PERIOD_M5:  return f_m5;
-            case PERIOD_M15: return f_m15;
-            case PERIOD_H1:  return f_h1;
-            case PERIOD_H4:  return f_h4;
-            case PERIOD_D1:  return f_d1;
+        for(int i=0; i<m_fetchers.Total(); i++) {
+            if((ENUM_TIMEFRAMES)m_tfs.At(i) == tf) {
+                return (CMTFDataFetcher*)m_fetchers.At(i);
+            }
         }
         return NULL;
     }
 
-    /**
-     * @brief 有効なTFのうち最も小さいTFの最古のバーの時刻を取得する
-     * @return 最古のバー時刻。全TFでバーが存在しない場合は 0 を返す。
-     */
+    ENUM_TIMEFRAMES GetSmallestTF() const {
+        if(m_tfs.Total() == 0) return PERIOD_CURRENT;
+        ENUM_TIMEFRAMES smallest = (ENUM_TIMEFRAMES)m_tfs.At(0);
+        for(int i=1; i<m_tfs.Total(); i++) {
+            ENUM_TIMEFRAMES tf = (ENUM_TIMEFRAMES)m_tfs.At(i);
+            if(PeriodSeconds(tf) < PeriodSeconds(smallest)) smallest = tf;
+        }
+        return smallest;
+    }
+
     datetime GetOldestTimeOfSmallestTF() const {
-        if(f_m1  != NULL && f_m1.Total() > 0)  return (datetime)f_m1.At(0).data.ts_event;
-        if(f_m5  != NULL && f_m5.Total() > 0)  return (datetime)f_m5.At(0).data.ts_event;
-        if(f_m15 != NULL && f_m15.Total() > 0) return (datetime)f_m15.At(0).data.ts_event;
-        if(f_h1  != NULL && f_h1.Total() > 0)  return (datetime)f_h1.At(0).data.ts_event;
-        if(f_h4  != NULL && f_h4.Total() > 0)  return (datetime)f_h4.At(0).data.ts_event;
-        if(f_d1  != NULL && f_d1.Total() > 0)  return (datetime)f_d1.At(0).data.ts_event;
+        ENUM_TIMEFRAMES tf = GetSmallestTF();
+        CMTFDataFetcher* f = GetFetcher(tf);
+        if(f != NULL && f.Total() > 0) return (datetime)f.At(0).data.ts_event;
         return 0;
     }
 
-    /**
-     * @brief 有効なTFのうち最も小さいTFの最新のバーの時刻を取得する
-     * @return 最新のバー時刻。全TFでバーが存在しない場合は 0 を返す。
-     */
     datetime GetNewestTimeOfSmallestTF() const {
-        if(f_m1  != NULL && f_m1.Total() > 0)  return (datetime)f_m1.At(f_m1.Total() - 1).data.ts_event;
-        if(f_m5  != NULL && f_m5.Total() > 0)  return (datetime)f_m5.At(f_m5.Total() - 1).data.ts_event;
-        if(f_m15 != NULL && f_m15.Total() > 0) return (datetime)f_m15.At(f_m15.Total() - 1).data.ts_event;
-        if(f_h1  != NULL && f_h1.Total() > 0)  return (datetime)f_h1.At(f_h1.Total() - 1).data.ts_event;
-        if(f_h4  != NULL && f_h4.Total() > 0)  return (datetime)f_h4.At(f_h4.Total() - 1).data.ts_event;
-        if(f_d1  != NULL && f_d1.Total() > 0)  return (datetime)f_d1.At(f_d1.Total() - 1).data.ts_event;
+        ENUM_TIMEFRAMES tf = GetSmallestTF();
+        CMTFDataFetcher* f = GetFetcher(tf);
+        if(f != NULL && f.Total() > 0) return (datetime)f.At(f.Total() - 1).data.ts_event;
         return 0;
     }
 
-    /**
-     * @brief 有効な全TFのバー総数を返す（増加検知用）
-     */
     int GetTotalBarsCount() const {
         int total = 0;
-        if(f_m1  != NULL) total += f_m1.Total();
-        if(f_m5  != NULL) total += f_m5.Total();
-        if(f_m15 != NULL) total += f_m15.Total();
-        if(f_h1  != NULL) total += f_h1.Total();
-        if(f_h4  != NULL) total += f_h4.Total();
-        if(f_d1  != NULL) total += f_d1.Total();
+        for(int i=0; i<m_fetchers.Total(); i++) {
+            CMTFDataFetcher* f = (CMTFDataFetcher*)m_fetchers.At(i);
+            total += f.Total();
+        }
         return total;
     }
 
-    /**
-     * @brief 最小の有効TFが欠損しているのに上位TFが存在する状態か判定（例外検知用）
-     */
     bool IsSmallestTFMissingButUpperHit(const CMTFBarBundle* b) const {
-        if (m_tf_sel.use_m1)  return (!b.has_m1  && (b.has_m5  || b.has_m15 || b.has_h1 || b.has_h4 || b.has_d1));
-        if (m_tf_sel.use_m5)  return (!b.has_m5  && (b.has_m15 || b.has_h1  || b.has_h4 || b.has_d1));
-        if (m_tf_sel.use_m15) return (!b.has_m15 && (b.has_h1  || b.has_h4  || b.has_d1));
-        if (m_tf_sel.use_h1)  return (!b.has_h1  && (b.has_h4  || b.has_d1));
-        if (m_tf_sel.use_h4)  return (!b.has_h4  && (b.has_d1));
+        if(m_tfs.Total() == 0) return false;
+        ENUM_TIMEFRAMES smallest = GetSmallestTF();
+        if(!GetBundleHas(b, smallest)) {
+            for(int i=0; i<m_tfs.Total(); i++) {
+                ENUM_TIMEFRAMES tf = (ENUM_TIMEFRAMES)m_tfs.At(i);
+                if(tf == smallest) continue;
+                if(GetBundleHas(b, tf)) return true;
+            }
+        }
         return false;
     }
 };
@@ -386,18 +397,33 @@ private:
     int               m_prev_total_bars; // 全TFのバー数増加検知用
 
 public:
+    CMTFBundleProvider(string provider_path, bool include_latest, const ENUM_TIMEFRAMES &tfs[], int lookback_mins = 0) 
+        : m_lookback_minutes(lookback_mins), m_last_sync_time(0), m_prev_total_bars(0) {
+        m_bundles.FreeMode(true);
+        m_sync = new CMTFSynchronizer(provider_path, include_latest, tfs);
+        
+        string active_tfs = "Enabled TFs: ";
+        for(int i=0; i<m_sync.GetTFCount(); i++) {
+            active_tfs += EnumToString(m_sync.GetTF(i)) + " ";
+        }
+        Print(active_tfs);
+    }
+    
+    // 後方互換性用
     CMTFBundleProvider(string provider_path, bool include_latest, const STFSelection &selection, int lookback_mins = 0) 
         : m_lookback_minutes(lookback_mins), m_last_sync_time(0), m_prev_total_bars(0) {
         m_bundles.FreeMode(true);
-        m_sync = new CMTFSynchronizer(provider_path, include_latest, selection);
+        ENUM_TIMEFRAMES tfs[];
+        if(selection.use_m1)  { int s=ArraySize(tfs); ArrayResize(tfs, s+1); tfs[s]=PERIOD_M1; }
+        if(selection.use_m5)  { int s=ArraySize(tfs); ArrayResize(tfs, s+1); tfs[s]=PERIOD_M5; }
+        if(selection.use_m15) { int s=ArraySize(tfs); ArrayResize(tfs, s+1); tfs[s]=PERIOD_M15; }
+        if(selection.use_h1)  { int s=ArraySize(tfs); ArrayResize(tfs, s+1); tfs[s]=PERIOD_H1; }
+        if(selection.use_h4)  { int s=ArraySize(tfs); ArrayResize(tfs, s+1); tfs[s]=PERIOD_H4; }
+        if(selection.use_d1)  { int s=ArraySize(tfs); ArrayResize(tfs, s+1); tfs[s]=PERIOD_D1; }
+        m_sync = new CMTFSynchronizer(provider_path, include_latest, tfs);
         
-        string active_tfs = "Enabled TFs: ";
-        if(selection.use_m1)  active_tfs += "M1 ";
-        if(selection.use_m5)  active_tfs += "M5 ";
-        if(selection.use_m15) active_tfs += "M15 ";
-        if(selection.use_h1)  active_tfs += "H1 ";
-        if(selection.use_h4)  active_tfs += "H4 ";
-        if(selection.use_d1)  active_tfs += "D1";
+        string active_tfs = "Enabled TFs (legacy): ";
+        for(int i=0; i<m_sync.GetTFCount(); i++) active_tfs += EnumToString(m_sync.GetTF(i)) + " ";
         Print(active_tfs);
     }
 
@@ -423,7 +449,7 @@ public:
 
         // 目標時刻（上限）の設定: 最小TFの最新バー時刻を取得
         //datetime current_min = m_sync.GetNewestTimeOfSmallestTF();
-        datetime current_min = TimeCurrent()-60;
+        datetime current_min = TimeCurrent();
         //Print(current_min,",",TimeCurrent());
         
         if(current_min == 0) return false; // バーが存在しなければスキップ
@@ -454,7 +480,10 @@ public:
             CMTFBarBundle* src = m_sync.SyncAtLevel(t);
             
             // 何もヒットしない分はスキップ
-            bool any_hit = src.has_m1 || src.has_m5 || src.has_m15 || src.has_h1 || src.has_h4 || src.has_d1;
+            bool any_hit = false;
+            for(int i = 0; i < m_sync.GetTFCount(); i++) {
+                if(m_sync.GetBundleHas(src, m_sync.GetTF(i))) { any_hit = true; break; }
+            }
             if(!any_hit) {
                 m_last_sync_time = t;
                 continue;
@@ -507,12 +536,13 @@ public:
 private:
     void CopyBundle(CMTFBarBundle* dst, CMTFBarBundle* src) {
         dst.time = src.time;
-        dst.m1 = src.m1;   dst.has_m1 = src.has_m1;
-        dst.m5 = src.m5;   dst.has_m5 = src.has_m5;
-        dst.m15 = src.m15; dst.has_m15 = src.has_m15;
-        dst.h1 = src.h1;   dst.has_h1 = src.has_h1;
-        dst.h4 = src.h4;   dst.has_h4 = src.has_h4;
-        dst.d1 = src.d1;   dst.has_d1 = src.has_d1;
+        for(int i = 0; i < m_sync.GetTFCount(); i++) {
+            ENUM_TIMEFRAMES tf = m_sync.GetTF(i);
+            Bar b;
+            bool has = m_sync.GetBundleHas(src, tf);
+            if(has) m_sync.GetBundleBar(src, tf, b);
+            m_sync.SetBundleData(dst, tf, b, has);
+        }
     }
 };
 

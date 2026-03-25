@@ -33,17 +33,18 @@ public:
     {
         if(m_bp == NULL) return;
         
+        datetime prev_sync_time = m_bp.LastSyncTime(); // Update前の時刻を保持
+        
         if(!m_bp.Update()) return;
       
         
-        // --- [ADD] 遅延配信Barの単発補填セクション ---
         CMTFSynchronizer* sync = m_bp.Sync();
         if(sync != NULL) {
-            ENUM_TIMEFRAMES tfs[] = {PERIOD_M1, PERIOD_M5, PERIOD_M15, PERIOD_H1, PERIOD_H4, PERIOD_D1};
             datetime last_synced = m_bp.LastSyncTime();
             
-            for(int i=0; i<ArraySize(tfs); i++) {
-                CMTFDataFetcher* f = sync.GetFetcher(tfs[i]);
+            for(int i=0; i<sync.GetTFCount(); i++) {
+                ENUM_TIMEFRAMES tf = sync.GetTF(i);
+                CMTFDataFetcher* f = sync.GetFetcher(tf);
                 if(f == NULL) continue;
                 
                 int count = f.AddedCount();
@@ -51,11 +52,12 @@ public:
                 for(int j = total - count; j < total; j++) {
                     CBar* b = f.At(j);
                     if(b == NULL) continue;
-                    // 同期済み時刻（1分足Bundleの最新）よりも、Barの終了時刻（開始時刻 + Timeframe分）が過去であれば遅延とみなす
-                    if((datetime)b.data.ts_event + PeriodSeconds(tfs[i]) <= last_synced) {
+                    // 同期済み時刻よりも、Barの終了時刻（開始時刻 + Timeframe分）が過去であれば、
+                    // 前回の同期サイクルで既にスキップされた足（＝遅延して届いた足）とみなす
+                    if((datetime)b.data.ts_event + PeriodSeconds(tf) <= prev_sync_time) {
                         Alert(StringFormat("[BundlePublisher] Delayed Bar Found: %s, TF: %s, BarTime: %s, AlreadySyncedUntil: %s", 
-                                          m_symbol, EnumToString(tfs[i]), TimeToString((datetime)b.data.ts_event), TimeToString(last_synced)));
-                        _publish(tfs[i], b.data, true); 
+                                          m_symbol, EnumToString(tf), TimeToString((datetime)b.data.ts_event), TimeToString(prev_sync_time)));
+                        _publish(tf, b.data, true); 
                     }
                 }
             }
@@ -74,12 +76,14 @@ public:
             bool is_historical = (i < total - 1);
             
             // 時系列順に流すため、下位足から上位足の順にPublish
-            if(bdl.has_m1)  _publish(PERIOD_M1,  bdl.m1,  is_historical);
-            if(bdl.has_m5)  _publish(PERIOD_M5,  bdl.m5,  is_historical);
-            if(bdl.has_m15) _publish(PERIOD_M15, bdl.m15, is_historical);
-            if(bdl.has_h1)  _publish(PERIOD_H1,  bdl.h1,  is_historical);
-            if(bdl.has_h4)  _publish(PERIOD_H4,  bdl.h4,  is_historical);
-            if(bdl.has_d1)  _publish(PERIOD_D1,  bdl.d1,  is_historical); // 追加
+            for(int j=0; j<sync.GetTFCount(); j++) {
+                ENUM_TIMEFRAMES tf = sync.GetTF(j);
+                if(sync.GetBundleHas(bdl, tf)) {
+                    Bar bar;
+                    sync.GetBundleBar(bdl, tf, bar);
+                    _publish(tf, bar, is_historical);
+                }
+            }
             
             // 各Bundleの全時間軸を配信したあとに通知を発行
             MessageBus::GetInstance().publish(TopicBundleComplete(m_symbol), NULL, (double)bdl.time, "BundlePublisher", is_historical);
