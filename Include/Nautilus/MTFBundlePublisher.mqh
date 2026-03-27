@@ -75,8 +75,8 @@ public:
             // ※より厳密なリアルタイム判定が必要な場合はエンジン側の状態を参照
             bool is_historical = (i < total - 1);
             
-            // 時系列順に流すため、下位足から上位足の順にPublish
-            for(int j=0; j<sync.GetTFCount(); j++) {
+            // 依存関係を先に更新するため、上位足から下位足の順にPublish
+            for(int j = sync.GetTFCount() - 1; j >= 0; j--) {
                 ENUM_TIMEFRAMES tf = sync.GetTF(j);
                 if(sync.GetBundleHas(bdl, tf)) {
                     Bar bar;

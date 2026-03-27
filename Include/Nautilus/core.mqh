@@ -130,6 +130,24 @@ struct BarRequest {
    string request_id; // Unique identifier for routing
 };
 
+struct STFSelection {
+    bool use_m1;
+    bool use_m5;
+    bool use_m15;
+    bool use_h1;
+    bool use_h4;
+    bool use_d1;
+    
+    STFSelection() {
+        use_m1  = true;
+        use_m5  = true;
+        use_m15 = true;
+        use_h1  = true;
+        use_h4  = true;
+        use_d1  = true;
+    }
+};
+
 class CBarRequest : public CObject {
 public:
    BarRequest data;
@@ -239,7 +257,7 @@ public:
       ArrayFree(m_bar_observers); ArrayFree(m_all_indicators);
    }
 
-   void register_indicator_for_bars(BarType &bt, CIndicator* ind) {
+   void register_indicator_for_bars(const BarType &bt, CIndicator* ind) {
       CIndicatorBucket *b = _get_bucket(m_buckets_bars, bt.id_spec_key());
       if(b == NULL) { b = new CIndicatorBucket(bt.id_spec_key()); m_buckets_bars.Add(b); }
       b.add(ind); _add_global(ind);
@@ -248,6 +266,26 @@ public:
       CIndicatorBucket *b = _get_bucket(m_buckets_ticks, sym);
       if(b == NULL) { b = new CIndicatorBucket(sym); m_buckets_ticks.Add(b); }
       b.add(ind); _add_global(ind);
+   }
+   void addindicatorMTF(CIndicator *ind, const STFSelection &selection) {
+      int count = 0;
+      if(selection.use_m1) count++;
+      if(selection.use_m5) count++;
+      if(selection.use_m15) count++;
+      if(selection.use_h1) count++;
+      if(selection.use_h4) count++;
+      if(selection.use_d1) count++;
+
+      if(!ind.is_MTF() && count > 1) {
+         Alert(StringFormat("Actor ERROR: Registering non-MTF indicator '%s' to %d TFs! Data pollution will occur.", ind.name(), count));
+      }
+
+      if(selection.use_m1)  { BarType bt(_Symbol, PERIOD_M1);  register_indicator_for_bars(bt, ind); }
+      if(selection.use_m5)  { BarType bt(_Symbol, PERIOD_M5);  register_indicator_for_bars(bt, ind); }
+      if(selection.use_m15) { BarType bt(_Symbol, PERIOD_M15); register_indicator_for_bars(bt, ind); }
+      if(selection.use_h1)  { BarType bt(_Symbol, PERIOD_H1);  register_indicator_for_bars(bt, ind); }
+      if(selection.use_h4)  { BarType bt(_Symbol, PERIOD_H4);  register_indicator_for_bars(bt, ind); }
+      if(selection.use_d1)  { BarType bt(_Symbol, PERIOD_D1);  register_indicator_for_bars(bt, ind); }
    }
    void subscribe_bars(string symbol, ENUM_TIMEFRAMES period = PERIOD_CURRENT) { 
       ENUM_TIMEFRAMES tf = (period == PERIOD_CURRENT) ? m_timeframe : period;
@@ -377,5 +415,6 @@ public:
    virtual bool      initialized() const = 0;
    virtual string    name() const{return "no_name";};
    virtual double    value()const{return 0;};
+   virtual bool      is_MTF() const { return false; }
 };
 //+------------------------------------------------------------------+

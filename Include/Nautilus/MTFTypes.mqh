@@ -9,23 +9,7 @@
 #include <nautilus/core.mqh>
 #include <Arrays\ArrayInt.mqh>
 
-struct STFSelection {
-    bool use_m1;
-    bool use_m5;
-    bool use_m15;
-    bool use_h1;
-    bool use_h4;
-    bool use_d1;
-    
-    STFSelection() {
-        use_m1  = true;
-        use_m5  = true;
-        use_m15 = true;
-        use_h1  = true;
-        use_h4  = true;
-        use_d1  = true;
-    }
-};
+// STFSelection is now defined in core.mqh
 
 class CMTFBarBundle : public CObject {
 public:
@@ -479,7 +463,8 @@ public:
         for(datetime t = t_start; t <= current_min; t += 60) {
             CMTFBarBundle* src = m_sync.SyncAtLevel(t);
             
-            // 何もヒットしない分はスキップ
+            
+            // 何もヒットしない分はスキップ（Gapをそのままにすると日またぎで描画されない原因になるためコメントアウト）
             bool any_hit = false;
             for(int i = 0; i < m_sync.GetTFCount(); i++) {
                 if(m_sync.GetBundleHas(src, m_sync.GetTF(i))) { any_hit = true; break; }
@@ -488,6 +473,7 @@ public:
                 m_last_sync_time = t;
                 continue;
             }
+           
 
             // 例外チェック: 最小TFがないのに上位足がある場合
             if(m_sync.IsSmallestTFMissingButUpperHit(src)) {

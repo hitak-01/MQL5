@@ -40,6 +40,32 @@ public:
         m_mtf_dependencies.Clear(); 
     }
 
+    virtual bool is_MTF() const override { return true; }
+
+    /**
+     * @brief 個別のバーによる更新（Actorシステムなどからの呼び出し用）
+     */
+    virtual void handle_bar(const Bar &bar) override {
+        bool updated = false;
+        for(int i = 0; i < m_mtf_dependencies.Total(); i++) {
+            CMTFDependency *dep = (CMTFDependency*)m_mtf_dependencies.At(i);
+            if(dep.timeframe == (ENUM_TIMEFRAMES)bar.bar_type.timeframe) {
+                dep.indicator.handle_bar(bar);
+                updated = true;
+            }
+        }
+        
+        if(updated) {
+            // シグナルの再計算（引数NULLを許容する設計とする）
+            m_signal = 0;
+            if(isUpSignalMTF(NULL)) {
+                m_signal = 1;
+            } else if(isDownSignalMTF(NULL)) {
+                m_signal = -1;
+            }
+        }
+    }
+
     /**
      * @brief インジケータとそれが計算するべきTFをペアで追加する
      */
