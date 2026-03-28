@@ -79,7 +79,7 @@ private:
 
 public:
     CMAOrderActor(CStatusPainter *painter) : Actor("MAOrderActor"), m_painter(painter) {
-        int ma_periods[] = {50, 100}; // 動的に変更可能
+        int ma_periods[] = {70,200}; // 動的に変更可能
         m_sig = new CMAOrderSignal(ma_periods);
     }
     ~CMAOrderActor() { delete m_sig; }
