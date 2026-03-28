@@ -114,7 +114,7 @@ private:
       // 1. M5表示
       if(m_ma_m5.initialized()) {
          sig_m5 = (int)m_ma_m5.value();
-         Print("m_ma_m5:",m_ma_m5.value());
+         //Print("m_ma_m5:",m_ma_m5.value());
          BufferM5Val[chart_idx] = 3.0;
          BufferM5Col[chart_idx] = (sig_m5 == 1) ? 0 : (sig_m5 == -1 ? 1 : 2);
       } else {
@@ -125,7 +125,7 @@ private:
       // 2. M15表示
       if(m_ma_m15.initialized()) {
          sig_m15 = (int)m_ma_m15.value();
-           Print("sig_m15:",m_ma_m15.value());
+          // Print("sig_m15:",m_ma_m15.value());
          BufferM15Val[chart_idx] = 2.0;
          BufferM15Col[chart_idx] = (sig_m15 == 1) ? 0 : (sig_m15 == -1 ? 1 : 2);
       } else {
