@@ -412,7 +412,7 @@ public:
    
    virtual void      reset() = 0;
    virtual bool      has_inputs() const{return false;};
-   virtual bool      initialized() const = 0;
+   virtual bool      initialized() const {return false;};
    virtual string    name() const{return "no_name";};
    virtual double    value()const{return 0;};
    virtual bool      is_MTF() const { return false; }
