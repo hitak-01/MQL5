@@ -37,7 +37,7 @@ input int    KC_ATR_Period    = 0;     // KC ATR期間(0=KC期間と同じ)
 input int    KC_ATR_Shift     = 0;     // KC ATRシフト
 input ENUM_MA_METHOD MA_Method      = MODE_SMA; // 平滑化方式 (SMA/EMA)
 input ENUM_BREAK_SOURCE Break_Source = BREAK_SOURCE_CLOSE; // ブレイク判定ソース
-input int    Request_Bars     = 10000;
+input int    Request_Bars     = 30000;
 
 //--- UI Settings (Colors and Sizes)
 input string Unique_ID     = "RATIO";   // Instance Unique ID

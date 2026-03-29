@@ -422,6 +422,8 @@ public:
     datetime LastSyncTime() const { return m_last_sync_time; }
     
     
+#define SYNC_SETTLE_SECONDS 3
+
     // 1分刻みの時間軸ベースでBundleを生成（欠損に強い設計）
     bool  Update() {
         // 1. まず全TFのデータを更新する
@@ -432,8 +434,8 @@ public:
         if(current_total_bars <= m_prev_total_bars) return false;
 
         // 目標時刻（上限）の設定: 最小TFの最新バー時刻を取得
-        //datetime current_min = m_sync.GetNewestTimeOfSmallestTF();
-        datetime current_min = TimeCurrent();
+        // SYNC_SETTLE_SECONDS 分だけTimeCurrentから引くことで、データ到着のラグを吸収する
+        datetime current_min = TimeCurrent() - SYNC_SETTLE_SECONDS;
         //Print(current_min,",",TimeCurrent());
         
         if(current_min == 0) return false; // バーが存在しなければスキップ

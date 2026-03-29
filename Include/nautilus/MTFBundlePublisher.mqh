@@ -52,12 +52,19 @@ public:
                 for(int j = total - count; j < total; j++) {
                     CBar* b = f.At(j);
                     if(b == NULL) continue;
-                    // 同期済み時刻よりも、Barの終了時刻（開始時刻 + Timeframe分）が過去であれば、
-                    // 前回の同期サイクルで既にスキップされた足（＝遅延して届いた足）とみなす
-                    if((datetime)b.data.ts_event + PeriodSeconds(tf) <= prev_sync_time) {
-                        Alert(StringFormat("[BundlePublisher] Delayed Bar Found: %s, TF: %s, BarTime: %s, AlreadySyncedUntil: %s", 
-                                          m_symbol, EnumToString(tf), TimeToString((datetime)b.data.ts_event), TimeToString(prev_sync_time)));
+                    
+                    datetime bar_end_time = (datetime)b.data.ts_event + PeriodSeconds(tf);
+                    
+                    // 同期済み時刻以前のBarが後から届いた場合（境界を含む）
+                    if(bar_end_time <= prev_sync_time) {
+                        Print(StringFormat("[BundlePublisher] Delayed Bar Found & Corrected: %s, TF: %s, BarTime: %s", 
+                                          m_symbol, EnumToString(tf), TimeToString((datetime)b.data.ts_event)));
+                        
+                        // 1. 該当TFのバーを配信（Actor内のインジケータ値を更新）
                         _publish(tf, b.data, true); 
+                        
+                        // 2. その時刻のBundleCompleteを再発行し、描画を促す
+                        MessageBus::GetInstance().publish(TopicBundleComplete(m_symbol), NULL, (double)bar_end_time, "BundlePublisher", true);
                     }
                 }
             }
